@@ -2,10 +2,11 @@
 
 - logo_hook_frames: transparent overlay; the logo streaks in with motion blur and an
   ease-out, slowly pushes in, gets a light glint, then zooms through the camera.
-- ending_frames: clean kinetic-type outro modelled on the motion-design reference:
-  silky amber backdrop with light streaks and a fine-line wave ribbon; words slide in
-  out of a motion smear; luminous comet-stroke pills draw around the key words;
-  whip-blur exit; logo lockup with the tagline building underneath it.
+- ending_frames: kinetic-type outro in the event sign's own typography (wide-tracked
+  Montserrat ExtraBold caps + Kaushan Script, like "Femz" and the sign's "Vibes" /
+  "People") on a silky amber backdrop: caps track in, script words write on with a
+  bloom, a glowing brush underline draws itself, a glint sweeps across; zoom-through
+  exit into the logo lockup with the tagline building underneath.
 """
 import math, os, random
 import numpy as np
@@ -19,6 +20,9 @@ DARK = (9, 10, 12)
 FONT_BOLD = "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf"
 FONT_BLACK = "/usr/share/fonts/opentype/inter/InterDisplay-Black.otf"
 FONT_SEMI = "/usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"
+_FONTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "fonts")
+FONT_CAPS = os.path.join(_FONTS, "Montserrat-ExtraBold.woff")      # SIL OFL 1.1
+FONT_SCRIPT = os.path.join(_FONTS, "KaushanScript-Regular.woff")   # SIL OFL 1.1
 YELLOW = (236, 196, 24)        # logo yellow
 
 
@@ -187,187 +191,198 @@ def backdrop(n_total):
     return frame
 
 
-def layout(words, font, cy, key_gap=40):
-    """Centred line -> [(word, x, y_top)]. The last (key) word gets extra space before
-    it so its pill outline has room, as in the reference."""
-    d = ImageDraw.Draw(Image.new("L", (1, 1)))
-    sp = d.textlength(" ", font=font)
-    widths = [d.textlength(w, font=font) for w in words]
-    total = sum(widths) + sp * (len(words) - 1) + key_gap
-    x = (W - total) / 2
-    asc, desc = font.getmetrics()
-    out = []
-    for i, (w, ww) in enumerate(zip(words, widths)):
-        if i == len(words) - 1:
-            x += key_gap
-        out.append((w, x, cy - (asc + desc) / 2))
-        x += ww + sp
-    return out
-
-
-PADW = 60
-
-
-def word_img(word, font, color):
-    d = ImageDraw.Draw(Image.new("L", (1, 1)))
-    asc, desc = font.getmetrics()
-    g = Image.new("RGBA", (int(d.textlength(word, font=font)) + 2 * PADW, asc + desc + 2 * PADW), (0, 0, 0, 0))
-    ImageDraw.Draw(g).text((PADW, PADW), word, font=font, fill=color + (255,))
-    return g
-
-
 def fade_alpha(img, a):
     if a >= 0.999:
         return img
     r, g, b, al = img.split()
-    return Image.merge("RGBA", (r, g, b, al.point(lambda v: v * a)))
+    return Image.merge("RGBA", (r, g, b, al.point(lambda v: v * max(0.0, a))))
 
 
-def reveal(canvas, img, x, y, t, slide=40, smear=80, soft=5):
-    """Word slides in from the right out of a horizontal motion smear (reference)."""
-    if t <= 0:
-        return
-    p = ease_out_expo(t)
-    g = img
-    if p < 0.995:
-        g = motion_blur(img, smear * (1 - p))
-        if soft * (1 - p) > 0.3:
-            g = g.filter(ImageFilter.GaussianBlur(soft * (1 - p)))
-        g = fade_alpha(g, min(1, p * 1.1))
-    canvas.alpha_composite(g, (round(x - PADW + slide * (1 - p)), round(y - PADW)))
+class Caps:
+    """Wide-tracked caps line with a cinematic tracking-in: letters start spread out and
+    blurred, pull together to their final spacing and fade in from the centre outward."""
+
+    def __init__(self, text, font, color, track, cy):
+        self.font, self.cy = font, cy
+        d = ImageDraw.Draw(Image.new("L", (1, 1)))
+        asc, desc = font.getmetrics()
+        self.h = asc + desc
+        self.chars = []
+        for ch in text:
+            adv = d.textlength(ch, font=font)
+            g = None
+            if ch != " ":
+                g = Image.new("RGBA", (int(adv) + 40, self.h + 40), (0, 0, 0, 0))
+                ImageDraw.Draw(g).text((20, 20), ch, font=font, fill=color + (255,))
+            self.chars.append((ch, adv, g))
+        self.track = track
+
+    def positions(self, track):
+        total = sum(a for _, a, _ in self.chars) + track * (len(self.chars) - 1)
+        x, out = (W - total) / 2, []
+        for ch, adv, g in self.chars:
+            out.append(x); x += adv + track
+        return out
+
+    def draw(self, canvas, t, spread=3.2, dur=16):
+        """t: frames since start."""
+        if t <= 0:
+            return
+        p = ease_out_expo(t / dur)
+        xs = self.positions(self.track * (1 + spread * (1 - p)))
+        n = len(self.chars); mid = (n - 1) / 2
+        for i, ((ch, adv, g), x) in enumerate(zip(self.chars, xs)):
+            if g is None:
+                continue
+            q = ease_out_expo((t - abs(i - mid) * 0.7) / 10)
+            if q <= 0:
+                continue
+            gi = g.filter(ImageFilter.GaussianBlur(7 * (1 - q))) if q < 0.99 else g
+            canvas.alpha_composite(fade_alpha(gi, q), (round(x - 20), round(self.cy - self.h / 2 - 20)))
 
 
-def pill_points(box, r, step=1.5):
-    """Dense points around a rounded rectangle, clockwise starting at the bottom-left
-    straight edge so the comet sweeps under and around the word."""
-    x0, y0, x1, y1 = box
-    out = []
-    def seg(a, b):
-        n = max(2, int(math.dist(a, b) / step))
-        out.extend((a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n))
-    def arc(cx, cy, a0, a1):
-        n = max(4, int(abs(a1 - a0) * math.pi / 180 * r / step))
-        out.extend((cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
-                    cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n))
-    seg((x0 + r, y1), (x1 - r, y1))          # bottom, left -> right
-    arc(x1 - r, y0 + r, 90, -90)             # right end, bottom -> top
-    seg((x1 - r, y0), (x0 + r, y0))          # top, right -> left
-    arc(x0 + r, y0 + r, 270, 90)             # left end, top -> bottom
+class Script:
+    """Script word that writes on left->right behind a soft-edged mask, blooms as the
+    stroke completes, gets a glowing brush underline drawn under it and a glint."""
+
+    def __init__(self, word, font, color, cy, pad=80):
+        d = ImageDraw.Draw(Image.new("L", (1, 1)))
+        l, t, r, b = d.textbbox((0, 0), word, font=font)
+        self.w, self.h, self.pad = r - l, b - t, pad
+        img = Image.new("RGBA", (self.w + 2 * pad, self.h + 2 * pad), (0, 0, 0, 0))
+        ImageDraw.Draw(img).text((pad - l, pad - t), word, font=font, fill=color + (255,))
+        self.img, self.color = img, color
+        self.glow = img.filter(ImageFilter.GaussianBlur(16))
+        self.alpha = np.asarray(img)[..., 3].astype(np.float32) / 255
+        self.x0 = (W - self.w) / 2 - pad
+        self.y0 = cy - self.h / 2 - pad
+        self.cy = cy
+        asc, _ = font.getmetrics()
+        self.baseline = self.y0 + pad - t + asc          # underline hangs off the baseline
+        self.size = font.size
+
+    def draw(self, canvas, t, dur=15, under_at=12, under_dur=12, glint_at=26):
+        if t <= 0:
+            return
+        iw, ih = self.img.size
+        # write-on mask (slightly slanted edge, like the script's lean)
+        p = ease_in_out(t / dur)
+        feather = 70.0
+        head = -feather + p * (iw + 2 * feather)
+        xx = np.arange(iw, dtype=np.float32)[None, :] + (np.arange(ih, dtype=np.float32)[:, None] - ih / 2) * 0.25
+        m = np.clip((head - xx) / feather, 0, 1)
+        a = np.asarray(self.img).astype(np.float32)
+        a[..., 3] *= m
+        # glint: bright diagonal band sweeping across the letters
+        if glint_at <= t <= glint_at + 14:
+            g = (t - glint_at) / 14
+            cx = -0.2 * iw + g * 1.4 * iw
+            band = np.exp(-((xx - cx) / (iw * 0.06)) ** 2)
+            a[..., :3] = np.minimum(255, a[..., :3] + (band * self.alpha * 170)[..., None])
+        word = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA")
+        # bloom flares as the write completes, then settles
+        bloom = 0.45 + 0.9 * math.exp(-((t - dur) / 6) ** 2)
+        ga = np.asarray(self.glow).astype(np.float32); ga[..., 3] *= m * min(1, bloom)
+        glow = Image.fromarray(ga.clip(0, 255).astype(np.uint8), "RGBA")
+        pos = (round(self.x0), round(self.y0))
+        canvas.alpha_composite(glow, pos)
+        if bloom > 1:
+            canvas.alpha_composite(fade_alpha(glow, bloom - 1), pos)
+        canvas.alpha_composite(word, pos)
+        if t >= under_at:
+            self.underline(canvas, (t - under_at) / under_dur)
+
+    def underline(self, canvas, prog):
+        """Tapered brush swoosh under the word, drawn on like a comet, with bloom."""
+        if prog <= 0:
+            return
+        SS = 4
+        Wd = self.w * 0.92
+        lw, lh = int(Wd + 120), 120
+        lay = Image.new("RGBA", (lw * SS, lh * SS), (0, 0, 0, 0))
+        d = ImageDraw.Draw(lay)
+        n = 220
+        head = ease_out_expo(min(prog, 1.0)) * n
+        core = tuple(int(c + (255 - c) * 0.6) for c in self.color)
+        prev = None
+        for i in range(int(head)):
+            u = i / (n - 1)
+            x = 60 + u * Wd
+            y = 52 + 26 * math.sin(math.pi * u) - 30 * u ** 3          # dips then flicks up
+            wdt = (2.0 + 9.0 * math.sin(math.pi * min(1, u * 1.15)) ** 0.8) * SS
+            comet = max(0.0, 1 - (head - i) / (0.5 * n)) if prog < 1 else 0.0
+            a = max(0.75, comet)
+            if prev is not None:
+                d.line([prev, (x * SS, y * SS)], fill=self.color + (int(255 * a),), width=int(wdt))
+                d.line([prev, (x * SS, y * SS)], fill=core + (int(200 * a),), width=max(1, int(wdt * 0.35)))
+            prev = (x * SS, y * SS)
+        lay = lay.resize((lw, lh), Image.LANCZOS)
+        pos = (round(W / 2 - Wd / 2 - 60), round(self.baseline - 30 + 0.06 * self.size))
+        g1 = lay.filter(ImageFilter.GaussianBlur(6)); g2 = lay.filter(ImageFilter.GaussianBlur(18))
+        for g in (g2, g1):
+            canvas.alpha_composite(g, pos)
+        canvas.alpha_composite(lay, pos)
+
+
+def zoom_through(layer, q, cx=W / 2, cy=H / 2):
+    """Push the layer toward camera with blur and fade (q: 0..1)."""
+    if q <= 0:
+        return layer
+    sc = 1 + 0.35 * q
+    L = layer.resize((round(W * sc), round(H * sc)), Image.BILINEAR).filter(ImageFilter.GaussianBlur(14 * q))
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.alpha_composite(fade_alpha(L, 1 - q), (round(cx - cx * sc), round(cy - cy * sc)))
     return out
-
-
-def comet_pill(canvas, box, t, color, settle_t=0.0, width=3.8):
-    """Luminous outline that sweeps around a word like a comet (bright head, fading
-    tail), then settles into a glowing outline brightest on the right/bottom with a
-    faint tinted fill. Rendered at 4x and downscaled for clean edges."""
-    if t <= 0:
-        return
-    SS, pad = 4, 44
-    x0, y0, x1, y1 = box
-    lw, lh = int(x1 - x0 + 2 * pad), int(y1 - y0 + 2 * pad)
-    lay = Image.new("RGBA", (lw * SS, lh * SS), (0, 0, 0, 0))
-    d = ImageDraw.Draw(lay)
-    bx = (pad * SS, pad * SS, (x1 - x0 + pad) * SS, (y1 - y0 + pad) * SS)
-    r = (bx[3] - bx[1]) / 2
-    s = ease_in_out(settle_t)
-    fill = None
-    if s > 0:   # faint inner fill, kept out of the glow passes
-        fill = Image.new("RGBA", lay.size, (0, 0, 0, 0))
-        ImageDraw.Draw(fill).rounded_rectangle(bx, radius=r, fill=color + (int(14 * s),))
-        fill = fill.resize((lw, lh), Image.LANCZOS)
-    pts = pill_points(bx, r, step=1.5 * SS)
-    N = len(pts)
-    head = ease_out_expo(min(t, 1.0)) * N
-    tail = 0.45 * N
-    cx, cy = (bx[0] + bx[2]) / 2, (bx[1] + bx[3]) / 2
-    core = tuple(int(c + (255 - c) * 0.65) for c in color)
-    for i in range(min(int(head), N - 1)):
-        px, py = pts[i]
-        ang = math.atan2(py - cy, (px - cx) * 0.35)                     # aspect-corrected
-        prof = 0.18 + 0.82 * max(0.0, math.cos(ang - 0.45)) ** 1.6      # bright right/bottom
-        comet = max(0.0, 1 - (head - i) / tail) if t < 1.0 + 1e-6 else 0.0
-        a = max(comet, prof * (0.55 + 0.45 * s), 0.12)
-        q = (pts[i], pts[i + 1])
-        d.line(q, fill=color + (int(255 * a),), width=int(width * SS))
-        d.line(q, fill=core + (int(235 * a * a),), width=int(width * SS * 0.42))
-    lay = lay.resize((lw, lh), Image.LANCZOS)
-    g1 = lay.filter(ImageFilter.GaussianBlur(7)); g2 = lay.filter(ImageFilter.GaussianBlur(20))
-    pos = (round(x0 - pad), round(y0 - pad))
-    if fill is not None:
-        canvas.alpha_composite(fill, pos)
-    for g in (g2, g2, g1, g1):          # strong bloom, like the reference's light stroke
-        canvas.alpha_composite(g, pos)
-    canvas.alpha_composite(lay, pos)
 
 
 def ending_frames(logo_path, beat_frames, n_total, outdir):
     """Beat-locked outro (16 beats). beat_frames = frames per beat (float).
 
-    b0-b6   "Come for the (vibes.)"  words slide in, comet pill draws on vibes.
-    b5.5    whip-blur exit upward
-    b6      logo resolves out of a blur, glint
-    b8      logo glides up; "Stay for the (people.)" builds underneath, yellow pill
+    b0.2  COME FOR THE tracks in      b1.2  "Vibes" writes on, underline, glint
+    b5.4  zoom-through exit            b6    logo resolves out of a blur, glint
+    b8    logo glides up; STAY FOR THE tracks in; b9 "People" writes on, underline
     """
     os.makedirs(outdir, exist_ok=True)
     B = beat_frames
     fb = lambda beats: round(beats * B)
     bg = backdrop(n_total)
-    WHITE = (247, 245, 240)
-    CREAM = (255, 232, 196)
-    f1 = ImageFont.truetype(FONT_SEMI, 98)
-    f2 = ImageFont.truetype(FONT_SEMI, 84)
-    yA = H * 0.47
-    LA = layout(["Come", "for", "the", "vibes."], f1, yA)
-    IA = [word_img(w, f1, WHITE) for w, _, _ in LA]
-    sA = [fb(0.3), fb(0.6), fb(0.9), fb(1.4)]
-    pillA = fb(1.9)
-    exA0, exA1 = fb(5.5), fb(6.0)
+    CREAM = (246, 240, 228)
+    caps_f = ImageFont.truetype(FONT_CAPS, 58)
+    scr_A = ImageFont.truetype(FONT_SCRIPT, 250)
+    scr_B = ImageFont.truetype(FONT_SCRIPT, 215)
 
-    base, core, P = logo_layer(logo_path, 800)
+    capsA = Caps("COME FOR THE", caps_f, CREAM, 16, H * 0.405)
+    vibes = Script("Vibes", scr_A, YELLOW, H * 0.405 + 175)
+    tA_caps, tA_scr = fb(0.2), fb(1.2)
+    exA0, exA1 = fb(5.4), fb(6.0)
+
+    base, core, P = logo_layer(logo_path, 760)
     logo_in = fb(6.0)
     glide0, glide1 = fb(8.0), fb(8.0) + 16
-    logo_y0, logo_y1 = H * 0.47, H * 0.415
-    logo_h = core.height
-    yB = logo_y1 + logo_h / 2 + 120
-    LB = layout(["Stay", "for", "the", "people."], f2, yB)
-    IB = [word_img(w, f2, YELLOW if w == "people." else WHITE) for w, _, _ in LB]
-    sB = [fb(8.3), fb(8.6), fb(8.9), fb(9.4)]
-    pillB = fb(9.9)
-
-    dd = ImageDraw.Draw(Image.new("L", (1, 1)))
-
-    def pill_box(word, x, ytop, font, padx=26):
-        asc, desc = font.getmetrics()
-        w = dd.textlength(word, font=font)
-        return (x - padx, ytop + asc * 0.16 - 16, x + w + padx - 4, ytop + asc + desc * 0.5 + 14)
+    logo_y0, logo_y1 = H * 0.46, H * 0.355
+    capsB = Caps("STAY FOR THE", caps_f, CREAM, 16, logo_y1 + core.height / 2 + 120)
+    people = Script("People", scr_B, YELLOW, logo_y1 + core.height / 2 + 290)
+    tB_caps, tB_scr = fb(8.3), fb(9.2)
 
     for f in range(n_total):
         frame = bg(f)
-        # card A
-        if f < exA1:
+        if f < exA1:                                       # card A
             txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            for (w, x, y), im, st in zip(LA, IA, sA):
-                reveal(txt, im, x, y, (f - st) / 9)
-            comet_pill(txt, pill_box(*LA[-1], f1), (f - pillA) / 16, CREAM, (f - pillA - 16) / 10)
-            if f >= exA0:                                   # whip-blur exit upward
-                q = ease_in_expo((f - exA0) / (exA1 - exA0))
-                txt = motion_blur(txt, 20 + 260 * q, vertical=True)
-                txt = fade_alpha(txt, 1 - q)
-                tmp = Image.new("RGBA", (W, H), (0, 0, 0, 0)); tmp.alpha_composite(txt, (0, round(-220 * q)))
-                txt = tmp
+            capsA.draw(txt, f - tA_caps)
+            vibes.draw(txt, f - tA_scr)
+            if f >= exA0:
+                txt = zoom_through(txt, ease_in_expo((f - exA0) / (exA1 - exA0)), W / 2, H * 0.45)
             frame.alpha_composite(txt)
-        # logo lockup
-        if f >= logo_in:
+        if f >= logo_in:                                   # logo lockup
             t = f - logo_in
             p = ease_out_expo(t / 18)
             gy = ease_in_out((f - glide0) / (glide1 - glide0))
             cy = logo_y0 + (logo_y1 - logo_y0) * gy
             layer = glint(base, core, P, (t - 20) / 16) if 20 <= t <= 36 else base
-            scale = 0.88 + 0.12 * p + 0.025 * t / max(1, n_total - logo_in)
+            scale = 0.9 + 0.1 * p + 0.02 * t / max(1, n_total - logo_in)
             place(frame, layer, W / 2, cy, scale, 0, 18 * (1 - p), min(1, p * 1.25))
             txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            for (w, x, y), im, st in zip(LB, IB, sB):
-                reveal(txt, im, x, y, (f - st) / 9)
-            comet_pill(txt, pill_box(*LB[-1], f2), (f - pillB) / 16, YELLOW, (f - pillB - 16) / 10)
+            capsB.draw(txt, f - tB_caps)
+            people.draw(txt, f - tB_scr)
             frame.alpha_composite(txt)
         frame.convert("RGB").save(os.path.join(outdir, f"end_{f:04d}.png"), compress_level=1)
