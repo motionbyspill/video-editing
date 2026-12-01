@@ -8,7 +8,7 @@ streak, glitch, light-leak burn, iris, push, dip, zoom-through), with slow push-
 Animated logo over the riser and a clean kinetic-type outro (scripts/motion.py).
 
 Usage:
-  python3 scripts/party_reel.py SRC_DIR OUT.mp4 [--work DIR] [--storyboard]
+  python3 scripts/party_reel.py SRC_DIR OUT.mp4 [--work DIR] [--storyboard] [--reuse]
 
 SRC_DIR holds the raw clips and the music; EDL entries name files by filename prefix.
 """
@@ -190,6 +190,8 @@ def main():
     ap.add_argument("src"); ap.add_argument("out")
     ap.add_argument("--work", default="work_reel")
     ap.add_argument("--storyboard", action="store_true")
+    ap.add_argument("--reuse", action="store_true",
+                    help="reuse shots/graphics already rendered in --work (only re-run the final assembly)")
     a = ap.parse_args()
     os.makedirs(a.work, exist_ok=True)
 
@@ -217,7 +219,8 @@ def main():
             sheet.paste(im, ((i % cols) * 168, (i // cols) * 300))
         sheet.save(a.out); print("storyboard ->", a.out); return
 
-    make_assets(a.work, ends[0] - starts[0], ends[-1] - starts[-1])
+    if not (a.reuse and os.path.isdir(os.path.join(a.work, "end"))):
+        make_assets(a.work, ends[0] - starts[0], ends[-1] - starts[-1])
 
     # Handles: a transition of d frames into shot k takes d//2 extra tail frames from
     # shot k-1 and d - d//2 extra head frames from shot k, so it is centred on the cut.
@@ -230,6 +233,8 @@ def main():
     for i, ((p, t, u), s, e) in enumerate(zip(EDL, starts, ends)):
         nfr = (e - s) + pre[i] + post[i]
         out = os.path.join(a.work, f"shot{i:02d}.mp4")
+        if a.reuse and os.path.exists(out):
+            parts.append(out); continue
         enc = ["-frames:v", str(nfr), "-an", "-c:v", "libx264", "-crf", "14", "-preset", "fast",
                "-pix_fmt", "yuv420p", out]
         if p == "ENDCARD":
@@ -274,6 +279,7 @@ def main():
     # 2. chain shots: hard cuts via concat, transitions via xfade centred on the beat
     total = ends[-1] / FPS
     hook_end = ends[0] / FPS
+    outro_t = starts[-1] / FPS          # lighter grain over the type outro (clean gradients)
     inputs, fc = [], []
     for x in parts:
         inputs += ["-i", x]
@@ -303,7 +309,9 @@ def main():
         f"{cur}split[a][b];[b]curves=all='0/0 0.72/0 1/1',gblur=sigma=26,"
         "colorchannelmixer=rr=1.0:gg=0.78:bb=0.5[gl];"
         f"[a][gl]blend=all_mode=screen:all_opacity={GLOW},"
-        "vignette=angle=PI/6:mode=forward,noise=c0s=8:c0f=t+u,format=yuv420p[v0];"
+        "vignette=angle=PI/6:mode=forward,"
+        f"noise=c0s=8:c0f=t+u:enable='lt(t,{outro_t:.3f})',noise=c0s=3:c0f=t+u:enable='gte(t,{outro_t:.3f})',"
+        "format=yuv420p[v0];"
         f"[{li}:v]format=rgba[t];[v0][t]overlay=0:0:eof_action=pass[v1];"
         f"[{gi}:v]format=rgba[g];[v1][g]overlay=0:0,format=yuv420p[v];"
         f"[{mi}:a]atrim=start={MUSIC_IN:.3f}:duration={total:.3f},asetpts=PTS-STARTPTS,"
@@ -315,7 +323,7 @@ def main():
         f.write(";\n".join(fc))
     run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex_script", fcs,
          "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}", "-r", str(FPS),
-         "-c:v", "libx264", "-crf", "19", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-crf", "18", "-maxrate", "18M", "-bufsize", "36M", "-preset", "slow", "-tune", "film", "-profile:v", "high", "-pix_fmt", "yuv420p",
          "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
          "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", a.out])
     print(f"done -> {a.out} ({total:.2f}s, {len(EDL)} shots, {len(TRANS)} transitions)")
