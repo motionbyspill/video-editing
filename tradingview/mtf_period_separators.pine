@@ -18,8 +18,8 @@ futStyleIn  = input.string("Same as past", "Future lines type", options = ["Same
 G1 = "Separator 1"
 on1   = input.bool(true, "Show", group = G1, inline = "a1")
 tf1   = input.timeframe("1D", "", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G1, inline = "a1")
-col1  = input.color(color.gray, "Colour", group = G1)
-op1   = input.int(80, "Opacity %", minval = 0, maxval = 100, group = G1)
+col1  = input.color(color.yellow, "Colour", group = G1)
+op1   = input.int(100, "Opacity %", minval = 0, maxval = 100, group = G1)
 w1    = input.int(1, "Size", minval = 1, maxval = 10, group = G1)
 st1   = input.string("Dashed", "Type", options = ["Solid", "Dashed", "Dotted"], group = G1)
 bk1   = input.int(5, "Back", minval = 0, maxval = 50, group = G1)
@@ -100,8 +100,8 @@ f_vline(int t, color c, string st, int w) =>
 
 // Draws / maintains one separator slot.
 f_slot(bool on, simple string tf, color col, int opac, int w, string stName, int back, int ahead, array<line> past, array<line> fut) =>
-    // Only meaningful when the separator timeframe is higher than the chart's.
-    bool valid = on and timeframe.in_seconds(tf) > timeframe.in_seconds()
+    // Drawn when the separator timeframe is the same as or higher than the chart's.
+    bool valid = on and timeframe.in_seconds(tf) >= timeframe.in_seconds()
     color c = color.new(col, 100 - opac)
     string st = f_style(stName)
     string fst = futStyleIn == "Same as past" ? st : f_style(futStyleIn)
@@ -141,6 +141,20 @@ f_slot(on1, tf1, col1, op1, w1, st1, bk1, ah1, p1, f1)
 f_slot(on2, tf2, col2, op2, w2, st2, bk2, ah2, p2, f2)
 f_slot(on3, tf3, col3, op3, w3, st3, bk3, ah3, p3, f3)
 f_slot(on4, tf4, col4, op4, w4, st4, bk4, ah4, p4, f4)
+
+// Warn on the chart when a switched-on separator is lower than the chart timeframe.
+var table warn = table.new(position.top_right, 1, 1)
+if barstate.islast
+    string msg = ""
+    if on1 and timeframe.in_seconds(tf1) < timeframe.in_seconds()
+        msg += "Separator 1 hidden: pick a timeframe ≥ chart\n"
+    if on2 and timeframe.in_seconds(tf2) < timeframe.in_seconds()
+        msg += "Separator 2 hidden: pick a timeframe ≥ chart\n"
+    if on3 and timeframe.in_seconds(tf3) < timeframe.in_seconds()
+        msg += "Separator 3 hidden: pick a timeframe ≥ chart\n"
+    if on4 and timeframe.in_seconds(tf4) < timeframe.in_seconds()
+        msg += "Separator 4 hidden: pick a timeframe ≥ chart\n"
+    table.cell(warn, 0, 0, msg, text_color = color.orange, text_size = size.small)
 
 // Hidden plot so TradingView always recognises this as a valid indicator.
 plot(na, "", display = display.none, editable = false)
