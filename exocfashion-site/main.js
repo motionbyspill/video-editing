@@ -20,7 +20,7 @@ const CATEGORIES = [
   {
     id: "apparel", name: "Apparel & Accessories",
     subs: ["Women's Wear", "Men's Wear", "Ethnic Wear", "Jewelry & Accessories", "Luxury & Designer"],
-    imgs: ["faux-fur-jacket", "puffer-jacket", "hero-model"],
+    imgs: ["faux-fur-jacket", "puffer-jacket"],
   },
   {
     id: "footwear", name: "Footwear & Bags",
