@@ -1,78 +1,106 @@
 #!/usr/bin/env python3
-"""Beat-synced party recap reel with the "muted luxury film" grade
-(see prompts/lifestyle-recap-edit-and-grade.md), adapted for neon nightlife.
+"""Beat-synced Femz & Friends party reel.
+
+Look: cinematic night teal & orange (matched to the fce2af4d reference): deep blacks,
+teal-blue shadows, warm amber skin/practicals, rolled-off highlights, rounded film gate.
+Edit: cuts on a 2-beat grid, with cinematic transitions (flash, whip-blur, zoom punch,
+dissolves, light leaks, dip to black) centred on the beat.
 
 Usage:
   python3 scripts/party_reel.py SRC_DIR OUT.mp4 [--work DIR] [--storyboard]
 
-SRC_DIR holds the raw clips; each EDL entry names a clip by filename prefix.
+SRC_DIR holds the raw clips and the music; EDL entries name files by filename prefix.
 """
 import argparse, glob, json, math, os, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ASSETS = os.path.join(HERE, "..", "assets")
+LOGO = os.path.join(ASSETS, "femz_logo_dark_bg.png")   # cream "& FRIENDS" for dark footage
 
 FPS = 25
 W, H = 1080, 1920
 
 # Music: "Ayo (Life Is Real)" DJ Johnny edit, 122.01 BPM. The drop's downbeat is at
-# 224.323 s; the bed starts one bar earlier so the hook plays over the riser and the
+# 224.323 s; the bed starts one bar earlier so the logo plays over the riser and the
 # first cut lands on the drop.
 BPM = 122.01
 BEAT = 60 / BPM
 UNIT = 2 * BEAT                 # cut grid = every 2 beats (0.98 s)
 GRID0 = 4 * BEAT                # reel time of the drop (hook length = 1 bar)
-MUSIC = "f5bb"                  # audio bed (filename prefix in SRC_DIR)
+MUSIC = "f5bb"
 MUSIC_IN = 224.323 - GRID0      # 222.356 s
-FADE_OUT = 1.5
+FADE_OUT = 1.6
 
 # (clip prefix, in-point seconds, length in grid units). Shot boundaries sit at
 # GRID0 + cumulative_units * UNIT; the hook has 0 units, so it ends on the drop.
+# "ENDCARD" is the logo card.
 EDL = [
-    ("76c8", 0.30, 0),   # hook over the riser: laughing to camera + title
-    ("38d9", 6.00, 1),   # DROP: "come for the vibes" sign
-    ("6da4", 1.50, 1),   # wide: crowd under bunting
-    ("a1e5", 3.00, 1),   # event sign
-    ("069d", 1.00, 1),   # dancing with sign
-    ("ab73", 0.50, 1),
-    ("5384", 9.00, 1),   # neon green
-    ("c86b", 0.80, 0.5), # DJ booth  (burst)
-    ("7997", 2.70, 0.5), # red neon  (burst)
-    ("7997", 3.80, 1),   # green neon
-    ("ea5e", 11.0, 1),
-    ("916c", 14.5, 0.5),
-    ("cbc1", 8.30, 0.5),
-    ("cbc1", 6.70, 1),   # women laughing
-    ("76c8", 5.00, 1),
-    ("069d", 5.50, 0.5),
-    ("ab73", 9.00, 0.5),
-    ("ea5e", 15.8, 1),
-    ("916c", 3.70, 0.5),
-    ("5384", 12.5, 0.5),
-    ("1ddb", 8.00, 1),
-    ("38d9", 14.5, 1),
-    ("916c", 22.0, 1),
-    ("916c", 18.5, 1),
-    ("ab73", 15.0, 1),   # wide bunting
-    ("7997", 6.00, 1),
-    ("cbc1", 1.60, 1),
-    ("ea5e", 18.3, 1),
-    ("76c8", 26.0, 2),   # wide crowd
-    ("a1e5", 7.00, 1),
-    ("069d", 6.30, 2),   # outro: "stay for the people", ends on a bar line
+    ("76c8", 0.30, 0),   # 0  hook over the riser + logo
+    ("38d9", 6.00, 1),   # 1  DROP: "come for the vibes" sign
+    ("6da4", 1.50, 1),   # 2  wide: crowd under bunting
+    ("a1e5", 3.00, 1),   # 3  event sign
+    ("069d", 1.00, 1),   # 4  dancing with sign
+    ("ab73", 0.50, 1),   # 5
+    ("5384", 9.00, 1),   # 6  neon green
+    ("c86b", 0.80, 0.5), # 7  DJ booth  (burst)
+    ("7997", 2.70, 0.5), # 8  red neon  (burst)
+    ("7997", 3.80, 1),   # 9  green neon
+    ("ea5e", 11.0, 1),   # 10
+    ("916c", 14.5, 0.5), # 11
+    ("cbc1", 8.30, 0.5), # 12
+    ("cbc1", 6.70, 1),   # 13 women laughing
+    ("76c8", 5.00, 1),   # 14
+    ("069d", 5.50, 0.5), # 15
+    ("ab73", 9.00, 0.5), # 16
+    ("ea5e", 15.8, 1),   # 17
+    ("916c", 3.70, 0.5), # 18
+    ("5384", 12.5, 0.5), # 19
+    ("1ddb", 8.00, 1),   # 20
+    ("38d9", 14.5, 1),   # 21
+    ("916c", 22.0, 1),   # 22
+    ("916c", 18.5, 1),   # 23
+    ("ab73", 15.0, 1),   # 24 wide bunting
+    ("7997", 6.00, 1),   # 25
+    ("cbc1", 1.60, 1),   # 26
+    ("ea5e", 18.3, 1),   # 27
+    ("76c8", 26.0, 2),   # 28 wide crowd
+    ("a1e5", 7.00, 1),   # 29
+    ("069d", 6.30, 2),   # 30 "stay for the people"
+    ("ENDCARD", 0, 2),   # 31 logo card
 ]
 
-TITLE = "SATURDAY NIGHT"
-FONT = "/usr/share/fonts/opentype/inter/InterDisplay-Black.otf"
-TARGET_LUMA = 0.38   # per-shot exposure normalisation target (0-1)
-WB_STRENGTH = 0.75   # 0 = keep LED cast, 1 = full grey-world neutralisation
-GLOW = 0.10          # halation strength
+# Transition INTO shot k: (xfade type, frames). Missing = hard cut. Centred on the beat.
+TRANS = {
+    1:  ("fadewhite", 4),   # flash on the drop
+    3:  ("hblur", 6),       # whip
+    5:  ("zoomin", 6),      # punch-in
+    10: ("hblur", 6),
+    14: ("fade", 8),        # dissolve
+    18: ("smoothleft", 6),  # whip slide
+    21: ("zoomin", 6),
+    23: ("hblur", 6),
+    24: ("fade", 10),
+    26: ("fadewhite", 4),
+    28: ("fade", 10),
+    29: ("hblur", 6),
+    30: ("fade", 8),
+    31: ("fadeblack", 16),  # dip to black into the logo
+}
+LEAKS = {1, 13, 24, 28}     # warm light leak flaring over the head of these shots
 
-# Night-adapted "muted luxury film" grade.
+TARGET_LUMA = 0.33   # per-shot exposure normalisation target (0-1)
+WB_STRENGTH = 0.75   # 0 = keep LED cast, 1 = full grey-world neutralisation
+GLOW = 0.12          # halation strength
+
+# Cinematic night teal & orange: deep (not lifted) blacks, teal-blue shadows, warm mids,
+# amber highlights rolled off hard; neon greens/magentas tamed.
 GRADE = ",".join([
-    "eq=contrast=0.94:saturation=0.66",
-    "huesaturation=saturation=-0.25:colors=g+y:strength=1",  # tame neon green/yellow
-    "curves=r='0/0.06 0.25/0.24 0.5/0.51 0.8/0.80 1/0.93'"
-    ":g='0/0.065 0.25/0.235 0.5/0.49 0.8/0.785 1/0.92'"
-    ":b='0/0.095 0.25/0.25 0.5/0.47 0.8/0.76 1/0.90'",
-    "colorbalance=bs=0.035:bm=-0.02:rm=0.02:rh=0.025:gh=0.01",
+    "eq=contrast=1.0:saturation=0.88",
+    "huesaturation=saturation=-0.3:colors=g+m:strength=1",
+    "curves=r='0/0.025 0.12/0.075 0.35/0.30 0.65/0.63 1/0.91'"
+    ":g='0/0.035 0.12/0.105 0.35/0.32 0.65/0.59 1/0.86'"
+    ":b='0/0.05 0.12/0.145 0.35/0.345 0.65/0.53 1/0.75'",
+    "colorbalance=rs=-0.04:bs=0.045:gs=0.01:rm=0.04:bm=-0.04:rh=0.04:bh=-0.05",
 ])
 
 
@@ -122,6 +150,53 @@ def wb_gains(rgb):
     return [x * k for x in g]
 
 
+def make_assets(work):
+    """Light leak, rounded film gate mask, logo layers."""
+    from PIL import Image, ImageDraw, ImageFilter
+    import numpy as np
+    # warm light leak: soft amber/red bloom from the upper-right edge
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    d = np.sqrt(((xx - W * 1.05) / (W * 0.75)) ** 2 + ((yy - H * 0.22) / (H * 0.45)) ** 2)
+    a = np.clip(1 - d, 0, 1) ** 1.6
+    leak = np.dstack([np.full_like(a, 255), 140 + 60 * a, 60 + 40 * a, a * 230]).astype(np.uint8)
+    Image.fromarray(leak, "RGBA").save(os.path.join(work, "leak.png"))
+    # film gate: black frame with rounded corners (reference look)
+    gate = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    m = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(m).rounded_rectangle((14, 14, W - 15, H - 15), radius=46, fill=255)
+    m = m.filter(ImageFilter.GaussianBlur(1.2))
+    gate.putalpha(Image.eval(m, lambda v: 255 - v))
+    gate.save(os.path.join(work, "gate.png"))
+    # logo layers
+    logo = Image.open(LOGO).convert("RGBA")
+
+    def placed(width, cy, glow):
+        lw = width; lh = round(logo.height * lw / logo.width)
+        lg = logo.resize((lw, lh), Image.LANCZOS)
+        canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        pos = ((W - lw) // 2, int(cy - lh / 2))
+        if glow:
+            g = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g.paste(lg, pos, lg)
+            r, gg, b, al = g.split()
+            halo = Image.merge("RGBA", (r, gg, b, al.point(lambda v: v * 0.55)))
+            halo = halo.filter(ImageFilter.GaussianBlur(28))
+            shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            shadow.paste(Image.new("RGBA", lg.size, (0, 0, 0, 170)), (pos[0], pos[1] + 8), lg)
+            shadow = shadow.filter(ImageFilter.GaussianBlur(14))
+            canvas = Image.alpha_composite(shadow, halo)
+        canvas.alpha_composite(lg, pos)
+        return canvas
+
+    placed(820, H * 0.42, True).save(os.path.join(work, "logo_hook.png"))
+    card = Image.new("RGBA", (W, H), (12, 13, 15, 255))
+    yy2 = np.mgrid[0:H, 0:W][0].astype(float)
+    warm = np.clip(1 - np.sqrt(((np.mgrid[0:H, 0:W][1] - W / 2) / (W * 0.8)) ** 2 + ((yy2 - H * 0.47) / (H * 0.32)) ** 2), 0, 1) ** 2
+    bg = np.dstack([12 + 38 * warm, 13 + 24 * warm, 15 + 10 * warm, np.full_like(warm, 255)]).astype(np.uint8)
+    card = Image.fromarray(bg, "RGBA")
+    card.alpha_composite(placed(880, H * 0.47, True))
+    card.convert("RGB").save(os.path.join(work, "endcard.png"))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("src"); ap.add_argument("out")
@@ -130,8 +205,6 @@ def main():
     a = ap.parse_args()
     os.makedirs(a.work, exist_ok=True)
 
-    # Shot k ends on grid line sum(units). Grid line n is at GRID0 + n*UNIT for n>=0,
-    # hook (shot 0) ends at grid line `units` (so it is 0 -> GRID0 + 1*UNIT).
     ends, n = [], 0.0
     for _, _, u in EDL:
         n += u
@@ -142,6 +215,8 @@ def main():
         from PIL import Image, ImageDraw
         tiles = []
         for i, ((p, t, u), s, e) in enumerate(zip(EDL, starts, ends)):
+            if p == "ENDCARD":
+                continue
             f = os.path.join(a.work, f"sb{i:02d}.jpg")
             mid = t + (e - s) / FPS / 2
             run(["ffmpeg", "-v", "error", "-y", "-ss", f"{mid:.3f}", "-i", src(a.src, p),
@@ -154,67 +229,101 @@ def main():
             sheet.paste(im, ((i % cols) * 168, (i // cols) * 300))
         sheet.save(a.out); print("storyboard ->", a.out); return
 
-    # 1. render each shot: normalise exposure, reframe to 9:16, grade
+    make_assets(a.work)
+
+    # Handles: a transition of d frames into shot k takes d//2 extra tail frames from
+    # shot k-1 and d - d//2 extra head frames from shot k, so it is centred on the cut.
+    pre = [0] * len(EDL); post = [0] * len(EDL)
+    for k, (_, d) in TRANS.items():
+        post[k - 1] = d // 2; pre[k] = d - d // 2
+
+    # 1. render each shot (with handles): WB + exposure normalise, reframe 9:16, grade
     parts = []
     for i, ((p, t, u), s, e) in enumerate(zip(EDL, starts, ends)):
-        path = src(a.src, p); nfr = e - s; dur = nfr / FPS
+        nfr = (e - s) + pre[i] + post[i]
+        out = os.path.join(a.work, f"shot{i:02d}.mp4")
+        enc = ["-frames:v", str(nfr), "-an", "-c:v", "libx264", "-crf", "14", "-preset", "fast",
+               "-pix_fmt", "yuv420p", out]
+        if p == "ENDCARD":
+            run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", str(FPS), "-i",
+                 os.path.join(a.work, "endcard.png"), "-vf", "setsar=1,format=yuv420p", *enc])
+            parts.append(out); print(f"shot {i:2d} ENDCARD {nfr / FPS:.2f}s"); continue
+        path = src(a.src, p)
+        tin = t - pre[i] / FPS
+        if tin < 0:
+            sys.exit(f"shot {i}: in-point too early for a {pre[i]}-frame head handle")
         w, h = probe(path)
-        lum, rgb = shot_stats(path, t, dur)
+        lum, rgb = shot_stats(path, t, (e - s) / FPS)
         gr, gg, gb = wb_gains(rgb)
-        gamma = max(0.85, min(1.7, math.log(max(lum, 0.02)) / math.log(TARGET_LUMA)))  # eq gamma>1 brightens
-        crop = f"crop=ih*9/16:ih," if w > h else ""
+        gamma = max(0.85, min(1.7, math.log(max(lum, 0.02)) / math.log(TARGET_LUMA)))  # >1 brightens
+        crop = "crop=ih*9/16:ih," if w > h else ""
         vf = (f"{crop}hqdn3d=2:2:4:4,scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
               f"crop={W}:{H},fps={FPS},colorchannelmixer=rr={gr:.3f}:gg={gg:.3f}:bb={gb:.3f},"
               f"eq=gamma={gamma:.3f},{GRADE},setsar=1")
-        out = os.path.join(a.work, f"shot{i:02d}.mp4")
-        run(["ffmpeg", "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", path, "-vf", vf,
-             "-frames:v", str(nfr), "-an", "-c:v", "libx264", "-crf", "14", "-preset", "fast",
-             "-pix_fmt", "yuv420p", out])
+        cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{tin:.3f}", "-i", path]
+        if i in LEAKS:   # flare in over the cut, decay over ~0.6 s
+            c0 = pre[i] / FPS
+            cmd += ["-loop", "1", "-framerate", str(FPS), "-i", os.path.join(a.work, "leak.png"),
+                    "-filter_complex",
+                    f"[0:v]{vf}[v];[1:v]format=rgba,fade=t=in:st={max(0, c0 - 0.12):.3f}:d=0.12:alpha=1,"
+                    f"fade=t=out:st={c0 + 0.08:.3f}:d=0.55:alpha=1[l];[v][l]overlay=0:0:shortest=1"]
+        else:
+            cmd += ["-vf", vf]
+        run(cmd + enc)
         parts.append(out)
-        print(f"shot {i:2d} {p}@{t:5.2f} {dur:.2f}s luma {lum:.2f} gamma {gamma:.2f} wb {gr:.2f}/{gg:.2f}/{gb:.2f}")
+        print(f"shot {i:2d} {p}@{t:5.2f} {(e - s) / FPS:.2f}s luma {lum:.2f} gamma {gamma:.2f} "
+              f"wb {gr:.2f}/{gg:.2f}/{gb:.2f}" + (f"  <- {TRANS[i][0]} {TRANS[i][1]}f" if i in TRANS else ""))
 
-    lst = os.path.join(a.work, "list.txt")
-    with open(lst, "w") as f:
-        f.writelines(f"file '{os.path.abspath(x)}'\n" for x in parts)
-
-    # 2. title card PNG (white, soft glow)
-    from PIL import Image, ImageDraw, ImageFilter, ImageFont
-    font = ImageFont.truetype(FONT, 96)
-    txt = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(txt)
-    bw = d.textlength(TITLE, font=font)
-    xy = ((W - bw) / 2, H * 0.40)
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).text(xy, TITLE, font=font, fill=(255, 225, 190, 200))
-    glow = glow.filter(ImageFilter.GaussianBlur(22))
-    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).text((xy[0], xy[1] + 6), TITLE, font=font, fill=(0, 0, 0, 150))
-    shadow = shadow.filter(ImageFilter.GaussianBlur(10))
-    d.text(xy, TITLE, font=font, fill=(248, 244, 238, 255))
-    title = Image.alpha_composite(Image.alpha_composite(shadow, glow), txt)
-    tpng = os.path.join(a.work, "title.png"); title.save(tpng)
-
-    # 3. concat + finishing (halation glow, vignette, grain) + title + music bed
+    # 2. chain shots: hard cuts via concat, transitions via xfade centred on the beat
     total = ends[-1] / FPS
     hook_end = ends[0] / FPS
-    fc = (
-        "[0:v]split[a][b];[b]curves=all='0/0 0.75/0 1/1',gblur=sigma=24[gl];"
+    inputs, fc = [], []
+    for x in parts:
+        inputs += ["-i", x]
+    for k in range(len(parts)):   # common timebase so concat and xfade can be mixed
+        fc.append(f"[{k}:v]settb=1/{FPS * 1000},setpts=N/({FPS}*TB)[s{k}]")
+    cur, cur_len = "[s0]", (ends[0] - starts[0] + post[0])   # frames in the chain so far
+    for k in range(1, len(parts)):
+        lab = f"[c{k}]"
+        nk = (ends[k] - starts[k]) + pre[k] + post[k]
+        if k in TRANS:
+            typ, d = TRANS[k]
+            fc.append(f"{cur}[s{k}]xfade=transition={typ}:duration={d / FPS:.3f}:"
+                      f"offset={(cur_len - d) / FPS:.3f}{lab}")
+            cur_len += nk - d
+        else:
+            fc.append(f"{cur}[s{k}]concat=n=2:v=1:a=0,settb=1/{FPS * 1000}{lab}")
+            cur_len += nk
+        cur = lab
+    assert cur_len == ends[-1], (cur_len, ends[-1])
+
+    n_in = len(parts)
+    li, gi, mi = n_in, n_in + 1, n_in + 2
+    inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", os.path.join(a.work, "logo_hook.png"),
+               "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", os.path.join(a.work, "gate.png"),
+               "-i", src(a.src, MUSIC)]
+    fc.append(
+        f"{cur}split[a][b];[b]curves=all='0/0 0.72/0 1/1',gblur=sigma=26,"
+        "colorchannelmixer=rr=1.0:gg=0.78:bb=0.5[gl];"
         f"[a][gl]blend=all_mode=screen:all_opacity={GLOW},"
-        "vignette=angle=PI/5:mode=forward,noise=c0s=7:c0f=t+u,format=yuv420p[v0];"
-        f"[1:v]format=rgba,fade=t=in:st=0.15:d=0.25:alpha=1,"
-        f"fade=t=out:st={hook_end - 0.25:.3f}:d=0.25:alpha=1[t];"
-        f"[v0][t]overlay=0:0:enable='lte(t,{hook_end:.3f})'[v];"
-        f"[2:a]atrim=start={MUSIC_IN}:duration={total:.3f},asetpts=PTS-STARTPTS,"
+        "vignette=angle=PI/6:mode=forward,noise=c0s=8:c0f=t+u,format=yuv420p[v0];"
+        f"[{li}:v]format=rgba,fade=t=in:st=0.10:d=0.45:alpha=1,"
+        f"fade=t=out:st={hook_end - 0.30:.3f}:d=0.22:alpha=1[t];"
+        f"[v0][t]overlay=0:0:enable='lte(t,{hook_end:.3f})'[v1];"
+        f"[{gi}:v]format=rgba[g];[v1][g]overlay=0:0,format=yuv420p[v];"
+        f"[{mi}:a]atrim=start={MUSIC_IN:.3f}:duration={total:.3f},asetpts=PTS-STARTPTS,"
         f"afade=t=in:d=0.05,afade=t=out:st={total - FADE_OUT:.3f}:d={FADE_OUT},"
         "loudnorm=I=-14:TP=-1.0:LRA=9[a]"
     )
-    run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
-         "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", tpng,
-         "-i", src(a.src, MUSIC), "-filter_complex", fc, "-map", "[v]", "-map", "[a]",
-         "-t", f"{total:.3f}", "-r", str(FPS), "-c:v", "libx264", "-crf", "19", "-preset", "slow",
-         "-profile:v", "high", "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709",
-         "-color_trc", "bt709", "-c:a", "aac", "-b:a", "256k", "-ar", "48000",
-         "-movflags", "+faststart", a.out])
-    print(f"done -> {a.out} ({total:.2f}s, {len(EDL)} shots)")
+    fcs = os.path.join(a.work, "graph.txt")
+    with open(fcs, "w") as f:
+        f.write(";\n".join(fc))
+    run(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex_script", fcs,
+         "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}", "-r", str(FPS),
+         "-c:v", "libx264", "-crf", "19", "-preset", "slow", "-profile:v", "high", "-pix_fmt", "yuv420p",
+         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+         "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart", a.out])
+    print(f"done -> {a.out} ({total:.2f}s, {len(EDL)} shots, {len(TRANS)} transitions)")
 
 
 if __name__ == "__main__":
