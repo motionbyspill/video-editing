@@ -89,22 +89,23 @@ f_style(string s) =>
 bool skipWknd = skipWkndIn == "On" or (skipWkndIn == "Auto" and syminfo.type != "crypto")
 
 // Start time of the period that follows the one starting at `t`.
-f_next(string tf, int t) =>
+f_next(simple string tf, int t) =>
     string tz = syminfo.timezone
-    int nt = na
-    if str.endswith(tf, "M")
-        int n  = int(str.tonumber(str.replace(tf, "M", "")))
+    int nt = t
+    bool isMonth = str.endswith(tf, "M")
+    if isMonth
+        int n = int(str.tonumber(str.replace(tf, "M", "")))
         int m0 = month(t, tz) - 1 + n
-        int y  = year(t, tz) + int(math.floor(m0 / 12))
-        nt := timestamp(tz, y, m0 % 12 + 1, 1, hour(t, tz), minute(t, tz))
-    else if tf == "1W"
+        int y = year(t, tz) + int(math.floor(m0 / 12.0))
+        nt := timestamp(tz, y, (m0 % 12) + 1, 1, hour(t, tz), minute(t, tz))
+    if tf == "1W"
         nt := t + 7 * DAY_MS
-    else if tf == "1D"
+    if tf == "1D"
         nt := t + DAY_MS
         if skipWknd
             while dayofweek(nt, tz) == dayofweek.saturday or dayofweek(nt, tz) == dayofweek.sunday
-                nt += DAY_MS
-    else
+                nt := nt + DAY_MS
+    if not isMonth and tf != "1W" and tf != "1D"
         int mins = int(str.tonumber(tf))
         nt := t + mins * 60000
         // Intraday periods that don't divide a day evenly (e.g. 9H) restart at the new day.
@@ -115,34 +116,35 @@ f_next(string tf, int t) =>
     nt
 
 f_vline(int t, color c, string st, int w) =>
-    line.new(t, close, t, close + syminfo.mintick, xloc.bar_time, extend.both, c, st, w)
+    line.new(x1 = t, y1 = close, x2 = t, y2 = close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = c, style = st, width = w)
 
 // Draws / maintains one separator slot.
-f_slot(bool on, string tfName, color col, int opac, int w, string stName, int back, int ahead, array<line> past, array<line> fut) =>
-    string tf     = f_tf(tfName)
+f_slot(bool on, simple string tf, color col, int opac, int w, string stName, int back, int ahead, array<line> past, array<line> fut) =>
     // Only meaningful when the separator timeframe is higher than the chart's.
-    bool   valid  = on and timeframe.in_seconds(tf) > timeframe.in_seconds()
-    color  c      = color.new(col, 100 - opac)
-    string st     = f_style(stName)
-    string fst    = futStyleIn == "Same as past" ? st : f_style(futStyleIn)
-    int    ps     = time(tf)
-    bool   isNew  = not na(ps) and not na(ps[1]) and ps != ps[1]
+    bool valid = on and timeframe.in_seconds(tf) > timeframe.in_seconds()
+    color c = color.new(col, 100 - opac)
+    string st = f_style(stName)
+    string fst = futStyleIn == "Same as past" ? st : f_style(futStyleIn)
+    int ps = time(tf)
+    int psPrev = ps[1]
+    bool isNew = not na(ps) and not na(psPrev) and ps != psPrev
 
     if valid and back > 0 and isNew
-        past.push(f_vline(time, c, st, w))
-        while past.size() > back
-            line.delete(past.shift())
+        array.push(past, f_vline(time, c, st, w))
+        while array.size(past) > back
+            line.delete(array.shift(past))
 
     if barstate.islast
-        while fut.size() > 0
-            line.delete(fut.pop())
+        while array.size(fut) > 0
+            line.delete(array.pop(fut))
         if valid and ahead > 0 and not na(ps)
             int t = time_close(tf)
             if na(t)
                 t := f_next(tf, ps)
             for i = 1 to ahead
-                fut.push(f_vline(t, c, fst, w))
+                array.push(fut, f_vline(t, c, fst, w))
                 t := f_next(tf, t)
+    true
 
 // ── Run the 4 slots ─────────────────────────────────────────────────────────
 var array<line> p1 = array.new<line>()
@@ -154,7 +156,12 @@ var array<line> f3 = array.new<line>()
 var array<line> p4 = array.new<line>()
 var array<line> f4 = array.new<line>()
 
-f_slot(on1, tf1, col1, op1, w1, st1, bk1, ah1, p1, f1)
-f_slot(on2, tf2, col2, op2, w2, st2, bk2, ah2, p2, f2)
-f_slot(on3, tf3, col3, op3, w3, st3, bk3, ah3, p3, f3)
-f_slot(on4, tf4, col4, op4, w4, st4, bk4, ah4, p4, f4)
+simple string tfA = f_tf(tf1)
+simple string tfB = f_tf(tf2)
+simple string tfC = f_tf(tf3)
+simple string tfD = f_tf(tf4)
+
+f_slot(on1, tfA, col1, op1, w1, st1, bk1, ah1, p1, f1)
+f_slot(on2, tfB, col2, op2, w2, st2, bk2, ah2, p2, f2)
+f_slot(on3, tfC, col3, op3, w3, st3, bk3, ah3, p3, f3)
+f_slot(on4, tfD, col4, op4, w4, st4, bk4, ah4, p4, f4)
