@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>EXOC — Modern Fashion</title>
+  <meta name="description" content="EXOC — contemporary fashion designed for the everyday bold. Shop new arrivals, collections and essentials." />
+  <meta property="og:title" content="EXOC — Modern Fashion" />
+  <meta property="og:description" content="Contemporary fashion designed for the everyday bold." />
+  <meta name="theme-color" content="#0e0e0e" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;1,9..144,300;1,9..144,500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Announcement bar -->
+  <div class="announce">
+    <p>Free shipping on orders over $150 &nbsp;·&nbsp; New season drop is live</p>
+  </div>
+
+  <!-- Header -->
+  <header class="header" id="top">
+    <div class="header__inner">
+      <button class="icon-btn menu-toggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-nav">
+        <span></span><span></span>
+      </button>
+      <nav class="nav nav--left" aria-label="Primary">
+        <a href="#new">New In</a>
+        <a href="#collections">Collections</a>
+        <a href="#lookbook">Lookbook</a>
+        <a href="#story">Story</a>
+      </nav>
+      <a href="#top" class="logo" aria-label="EXOC home">EXOC</a>
+      <div class="header__actions">
+        <a href="#" class="nav-link hide-sm">Account</a>
+        <button class="nav-link bag-btn" aria-label="Open bag">
+          Bag <span class="bag-count" aria-live="polite">0</span>
+        </button>
+      </div>
+    </div>
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Mobile">
+      <a href="#new">New In</a>
+      <a href="#collections">Collections</a>
+      <a href="#lookbook">Lookbook</a>
+      <a href="#story">Story</a>
+      <a href="#">Account</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="hero__media" aria-hidden="true">
+        <div class="hero__figure hero__figure--a"></div>
+        <div class="hero__figure hero__figure--b"></div>
+        <div class="hero__grain"></div>
+      </div>
+      <div class="hero__content">
+        <p class="eyebrow reveal">Collection 01 — Winter 2026</p>
+        <h1 class="hero__title reveal">
+          Dressed for<br /><em>the everyday</em> bold.
+        </h1>
+        <p class="hero__lede reveal">Considered silhouettes, honest fabrics and colour with conviction. Made to be worn hard and loved longer.</p>
+        <div class="hero__cta reveal">
+          <a href="#new" class="btn btn--light">Shop New In</a>
+          <a href="#lookbook" class="btn btn--ghost-light">View Lookbook</a>
+        </div>
+      </div>
+      <a href="#new" class="hero__scroll" aria-label="Scroll to new arrivals">Scroll</a>
+    </section>
+
+    <!-- Marquee -->
+    <div class="marquee" aria-hidden="true">
+      <div class="marquee__track">
+        <span>Tailoring</span><span>✦</span><span>Knitwear</span><span>✦</span><span>Outerwear</span><span>✦</span><span>Denim</span><span>✦</span><span>Accessories</span><span>✦</span>
+        <span>Tailoring</span><span>✦</span><span>Knitwear</span><span>✦</span><span>Outerwear</span><span>✦</span><span>Denim</span><span>✦</span><span>Accessories</span><span>✦</span>
+      </div>
+    </div>
+
+    <!-- New arrivals -->
+    <section class="section" id="new">
+      <div class="section__head">
+        <div>
+          <p class="eyebrow">Just landed</p>
+          <h2 class="section__title">New Arrivals</h2>
+        </div>
+        <div class="filters" role="tablist" aria-label="Filter products">
+          <button class="chip is-active" data-filter="all" role="tab" aria-selected="true">All</button>
+          <button class="chip" data-filter="women" role="tab" aria-selected="false">Women</button>
+          <button class="chip" data-filter="men" role="tab" aria-selected="false">Men</button>
+          <button class="chip" data-filter="accessories" role="tab" aria-selected="false">Accessories</button>
+        </div>
+      </div>
+      <div class="grid" id="product-grid"><!-- rendered by main.js --></div>
+    </section>
+
+    <!-- Collections -->
+    <section class="section section--tight" id="collections">
+      <div class="collections">
+        <a href="#new" class="collection collection--tall" data-filter-link="women">
+          <div class="collection__art art art--clay"></div>
+          <div class="collection__label">
+            <span class="eyebrow">Women</span>
+            <h3>Soft Power</h3>
+            <span class="link-arrow">Shop now</span>
+          </div>
+        </a>
+        <a href="#new" class="collection" data-filter-link="men">
+          <div class="collection__art art art--ink"></div>
+          <div class="collection__label">
+            <span class="eyebrow">Men</span>
+            <h3>Quiet Utility</h3>
+            <span class="link-arrow">Shop now</span>
+          </div>
+        </a>
+        <a href="#new" class="collection" data-filter-link="accessories">
+          <div class="collection__art art art--moss"></div>
+          <div class="collection__label">
+            <span class="eyebrow">Accessories</span>
+            <h3>Finishing Touches</h3>
+            <span class="link-arrow">Shop now</span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- Lookbook / editorial -->
+    <section class="editorial" id="lookbook">
+      <div class="editorial__art art art--ember" aria-hidden="true"></div>
+      <div class="editorial__copy">
+        <p class="eyebrow">The Lookbook</p>
+        <h2 class="editorial__title">Layers, <em>light</em><br />&amp; long nights.</h2>
+        <p>Our winter story moves from city mornings to after-hours. Heavy wool meets fluid satin; sharp shoulders meet relaxed trousers. Pieces that work alone and talk to each other.</p>
+        <a href="#new" class="btn btn--dark">Explore the Edit</a>
+      </div>
+    </section>
+
+    <!-- Values -->
+    <section class="section values">
+      <div class="value">
+        <span class="value__num">01</span>
+        <h3>Made to last</h3>
+        <p>Dense weaves, reinforced seams and fabrics chosen for how they age, not just how they look on day one.</p>
+      </div>
+      <div class="value">
+        <span class="value__num">02</span>
+        <h3>Small batches</h3>
+        <p>We produce in limited runs to cut waste. When a piece is gone, it is gone.</p>
+      </div>
+      <div class="value">
+        <span class="value__num">03</span>
+        <h3>Easy returns</h3>
+        <p>Thirty days to decide. Free returns on every order, no questions asked.</p>
+      </div>
+    </section>
+
+    <!-- Story -->
+    <section class="story" id="story">
+      <p class="eyebrow">Our story</p>
+      <blockquote class="story__quote">
+        “EXOC started with a simple idea: clothes should make you feel like the most
+        <em>certain</em> version of yourself.”
+      </blockquote>
+      <p class="story__sig">— The EXOC Studio</p>
+    </section>
+
+    <!-- Newsletter -->
+    <section class="newsletter">
+      <div class="newsletter__inner">
+        <h2>Join the list.</h2>
+        <p>Early access to drops, private sales and studio notes. 10% off your first order.</p>
+        <form class="newsletter__form" novalidate>
+          <label for="email" class="sr-only">Email address</label>
+          <input id="email" type="email" placeholder="Your email address" required autocomplete="email" />
+          <button type="submit" class="btn btn--light">Subscribe</button>
+        </form>
+        <p class="newsletter__msg" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="footer__top">
+      <div class="footer__brand">
+        <span class="logo logo--footer">EXOC</span>
+        <p>Contemporary fashion for the everyday bold.</p>
+      </div>
+      <div class="footer__col">
+        <h4>Shop</h4>
+        <a href="#new">New In</a><a href="#collections">Women</a><a href="#collections">Men</a><a href="#collections">Accessories</a>
+      </div>
+      <div class="footer__col">
+        <h4>Help</h4>
+        <a href="#">Shipping</a><a href="#">Returns</a><a href="#">Size Guide</a><a href="#">Contact</a>
+      </div>
+      <div class="footer__col">
+        <h4>Follow</h4>
+        <a href="#">Instagram</a><a href="#">TikTok</a><a href="#">Pinterest</a>
+      </div>
+    </div>
+    <div class="footer__bottom">
+      <span>© <span id="year">2026</span> EXOC Fashion. All rights reserved.</span>
+      <span><a href="#">Privacy</a> · <a href="#">Terms</a></span>
+    </div>
+  </footer>
+
+  <!-- Bag drawer -->
+  <div class="overlay" hidden></div>
+  <aside class="drawer" aria-label="Shopping bag" aria-hidden="true">
+    <div class="drawer__head">
+      <h2>Your Bag</h2>
+      <button class="icon-btn drawer__close" aria-label="Close bag">✕</button>
+    </div>
+    <ul class="drawer__items"></ul>
+    <div class="drawer__foot">
+      <div class="drawer__total"><span>Subtotal</span><strong class="subtotal">$0</strong></div>
+      <button class="btn btn--dark btn--block">Checkout</button>
+      <p class="drawer__note">Shipping &amp; taxes calculated at checkout.</p>
+    </div>
+  </aside>
+
+  <div class="toast" role="status" aria-live="polite"></div>
+
+  <script src="main.js"></script>
+</body>
+</html>
