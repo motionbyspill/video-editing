@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Beat-synced Femz & Friends party reel.
 
-Look: moves section by section between the three reference grades (LOOKS): cinematic
-night teal & orange, muted cool film, and warm muted luxury; rounded film gate on top.
-Edit: cuts on a 2-beat grid with cinematic transitions (flash, whip-blur, zoom punch,
-dissolves, light leaks) centred on the beat. Animated logo entrance over the riser and a
-kinetic-type outro ending on the logo (scripts/motion.py).
+Look: vibrant warm night grade matched to the 80e9 (private-jet) reference; rounded
+film gate on top. Edit: each of the 14 clips used once, cut on a 2-beat grid; every cut
+is a different transition (flash + strobe, whip-blur, zoom punch, vertical whip, wind
+streak, glitch, light-leak burn, iris, push, dip, zoom-through), with slow push-ins.
+Animated logo over the riser and a clean kinetic-type outro (scripts/motion.py).
 
 Usage:
   python3 scripts/party_reel.py SRC_DIR OUT.mp4 [--work DIR] [--storyboard]
@@ -34,91 +34,83 @@ FADE_OUT = 1.6
 
 # (clip prefix, in-point seconds, length in grid units). Shot boundaries sit at
 # GRID0 + cumulative_units * UNIT; the hook has 0 units, so it ends on the drop.
-# "ENDCARD" is the logo card.
+# Every source clip is used exactly once. "ENDCARD" is the kinetic-type outro.
 EDL = [
     ("76c8", 0.30, 0),   # 0  hook over the riser + logo
-    ("38d9", 6.00, 1),   # 1  DROP: "come for the vibes" sign
-    ("6da4", 1.50, 1),   # 2  wide: crowd under bunting
-    ("a1e5", 3.00, 1),   # 3  event sign
-    ("069d", 1.00, 1),   # 4  dancing with sign
-    ("ab73", 0.50, 1),   # 5
-    ("5384", 9.00, 1),   # 6  neon green
-    ("c86b", 0.80, 0.5), # 7  DJ booth  (burst)
-    ("7997", 2.70, 0.5), # 8  red neon  (burst)
-    ("7997", 3.80, 1),   # 9  green neon
-    ("ea5e", 11.0, 1),   # 10
-    ("916c", 14.5, 0.5), # 11
-    ("cbc1", 8.30, 0.5), # 12
-    ("cbc1", 6.70, 1),   # 13 women laughing
-    ("76c8", 5.00, 1),   # 14
-    ("069d", 5.50, 0.5), # 15
-    ("ab73", 9.00, 0.5), # 16
-    ("ea5e", 15.8, 1),   # 17
-    ("916c", 3.70, 0.5), # 18
-    ("5384", 12.5, 0.5), # 19
-    ("1ddb", 8.00, 1),   # 20
-    ("38d9", 14.5, 1),   # 21
-    ("916c", 22.0, 1),   # 22
-    ("916c", 18.5, 1),   # 23
-    ("ab73", 15.0, 1),   # 24 wide bunting
-    ("7997", 6.00, 1),   # 25
-    ("cbc1", 1.60, 1),   # 26
-    ("ea5e", 18.3, 1),   # 27
-    ("76c8", 26.0, 2),   # 28 wide crowd
-    ("a1e5", 7.00, 1),   # 29
-    ("069d", 6.30, 1),   # 30 "stay for the people"
-    ("ENDCARD", 0, 7),   # 31 kinetic-type outro + logo (14 beats, see motion.py)
+    ("38d9", 6.00, 2),   # 1  DROP: "come for the vibes" sign
+    ("6da4", 1.50, 2),   # 2  wide: crowd under bunting
+    ("a1e5", 3.00, 2),   # 3  event sign in the crowd
+    ("069d", 1.00, 2),   # 4  dancing with the sign
+    ("ab73", 0.50, 2),   # 5  dancer
+    ("5384", 9.00, 2),   # 6  neon
+    ("c86b", 0.30, 1),   # 7  DJ booth
+    ("7997", 0.40, 3),   # 8  red/pink neon, chain
+    ("ea5e", 11.0, 2),   # 9  waving
+    ("916c", 14.5, 1),   # 10 braids
+    ("cbc1", 6.70, 2),   # 11 laughing
+    ("1ddb", 32.5, 2),   # 12 two friends in caps
+    ("7ec9", 39.5, 2),   # 13 laughing to camera (landscape, centre crop)
+    ("ENDCARD", 0, 8),   # 14 kinetic-type outro + logo (16 beats, see motion.py)
 ]
+assert len({p for p, _, _ in EDL}) == len(EDL), "a clip is used twice"
 
 # Transition INTO shot k: (xfade type, frames). Missing = hard cut. Centred on the beat.
+# Every cut is a different move.
 TRANS = {
-    1:  ("fadewhite", 4),   # flash on the drop
-    3:  ("hblur", 6),       # whip
-    5:  ("zoomin", 6),      # punch-in
-    10: ("hblur", 6),
-    14: ("fade", 8),        # dissolve
-    18: ("smoothleft", 6),  # whip slide
-    21: ("zoomin", 6),
-    23: ("hblur", 6),
-    24: ("fade", 10),
-    26: ("fadewhite", 4),
-    28: ("fade", 10),
-    29: ("hblur", 6),
-    30: ("fade", 8),
-    31: ("fadewhite", 4),   # flash into the cream type card
+    1:  ("fadewhite", 4),    # flash on the drop (+ strobe, see FX)
+    2:  ("hblur", 6),        # whip-blur
+    3:  ("zoomin", 6),       # zoom punch
+    5:  ("smoothup", 6),     # vertical whip
+    6:  ("hrwind", 8),       # light-streak wind
+    8:  ("fade", 10),        # light-leak burn (+ leak)
+    9:  ("circleopen", 8),   # iris open
+    10: ("coverleft", 5),    # push
+    11: ("fadeblack", 6),    # quick dip (+ flash)
+    12: ("fadegrays", 8),    # colour drains through grey into the next shot
+    13: ("smoothright", 6),  # whip right (+ leak)
+    14: ("fadeblack", 12),   # dip into the outro
 }
-LEAKS = {1, 13, 24, 28}     # warm light leak flaring over the head of these shots
+# In-shot effects at the cut: "strobe" beat flashes, "flash" one exposure pop,
+# "glitch" RGB split; LEAKS adds a warm light-leak flare.
+FX = {1: "strobe", 4: "flash", 7: "glitch", 11: "flash"}
+LEAKS = {8, 13}
+PUSH = 0.07          # slow push-in / pull-out per shot (alternating)
 
 WB_STRENGTH = 0.75   # 0 = keep LED cast, 1 = full grey-world neutralisation
 GLOW = 0.12          # halation strength
 
-# The grade moves between the three reference looks, section by section.
 LOOKS = {
-    # fce2 reference: cinematic night teal & orange. Deep blacks, teal-blue shadows,
-    # warm mids, amber highlights rolled off hard; neon greens/magentas tamed.
-    "night": dict(target=0.33, wb=(1.04, 1.0, 0.93), grade=",".join([
-        "eq=contrast=1.0:saturation=0.88",
-        "huesaturation=saturation=-0.3:colors=g+m:strength=1",
-        "curves=r='0/0.025 0.12/0.075 0.35/0.30 0.65/0.63 1/0.91'"
-        ":g='0/0.035 0.12/0.105 0.35/0.32 0.65/0.59 1/0.86'"
-        ":b='0/0.05 0.12/0.145 0.35/0.345 0.65/0.53 1/0.75'",
-        "colorbalance=rs=-0.04:bs=0.045:gs=0.01:rm=0.04:bm=-0.04:rh=0.04:bh=-0.05"])),
-    # 4f99 reference (ski trip): muted cool film. Lifted blacks, low saturation,
-    # cool shadows, soft rolled-off whites.
-    "film": dict(target=0.37, wb=(1.0, 1.0, 1.0), grade=",".join([
-        "eq=contrast=0.92:saturation=0.62",
-        "huesaturation=saturation=-0.25:colors=g+y:strength=1",
-        "curves=r='0/0.07 0.5/0.50 1/0.92':g='0/0.075 0.5/0.49 1/0.915':b='0/0.10 0.5/0.485 1/0.91'",
-        "colorbalance=bs=0.05:bm=-0.01:rh=0.02"])),
-    # bb71 reference (luxury lifestyle): warm muted. Lifted blacks, amber mids,
-    # creamy highlights.
-    "lux": dict(target=0.36, wb=(1.08, 1.0, 0.86), grade=",".join([
-        "eq=contrast=0.95:saturation=0.74",
-        "huesaturation=saturation=-0.25:colors=g+m:strength=1",
-        "curves=r='0/0.06 0.5/0.53 1/0.94':g='0/0.06 0.5/0.48 1/0.90':b='0/0.07 0.5/0.42 1/0.82'",
-        "colorbalance=rm=0.03:bm=-0.03:rh=0.02"])),
+    # 80e9 reference (private-jet night): vibrant warm sodium look. Deep neutral blacks,
+    # amber-orange shadows and mids, creamy highlights, rich reds/skin; magentas pulled
+    # toward red, neon greens/cyans tamed.
+    "jet": dict(target=0.25, wb=(1.06, 1.0, 0.86), grade=",".join([
+        "eq=contrast=1.05:saturation=1.08",
+        "vibrance=intensity=0.22",
+        "huesaturation=hue=18:saturation=0.15:colors=m:strength=1",
+        "huesaturation=saturation=-0.35:colors=g+c:strength=1",
+        "huesaturation=saturation=0.2:colors=r+y:strength=1",
+        "curves=r='0/0.03 0.15/0.165 0.5/0.54 0.85/0.88 1/0.97'"
+        ":g='0/0.03 0.15/0.145 0.5/0.49 0.85/0.85 1/0.95'"
+        ":b='0/0.03 0.15/0.105 0.5/0.40 0.85/0.83 1/0.93'"])),
 }
-SECTIONS = [(0, "night"), (7, "film"), (14, "lux"), (21, "night"), (24, "film"), (28, "lux")]
+SECTIONS = [(0, "jet")]
+
+
+def fx_filters(kind, head):
+    """Frame-exact in-shot effects starting at frame `head` (the cut)."""
+    pops = lambda f0, amps: [f"eq=brightness={b}:enable='eq(n,{f0 + k})'" for k, b in enumerate(amps)]
+    if kind == "flash":
+        return pops(head, [0.45, 0.28, 0.14, 0.06])
+    if kind == "strobe":   # on each beat of the shot's first bar
+        out = []
+        for m, amp in zip(range(4), [0.5, 0.32, 0.32, 0.4]):
+            out += pops(head + round(m * BEAT * FPS), [amp, amp * 0.45])
+        return out
+    if kind == "glitch":
+        return [f"rgbashift=rh=-22:bh=22:gv=6:enable='between(n,{head},{head + 2})'",
+                f"rgbashift=rh=10:bh=-10:enable='between(n,{head + 3},{head + 4})'",
+                *pops(head, [0.25, 0.12])]
+    return []
 
 
 def look_of(i):
@@ -255,9 +247,15 @@ def main():
         gr, gg, gb = wb_gains(rgb, look["wb"])
         gamma = max(0.85, min(1.7, math.log(max(lum, 0.02)) / math.log(look["target"])))  # >1 brightens
         crop = "crop=ih*9/16:ih," if w > h else ""
+        z0, z1 = (1.0, 1 + PUSH) if i % 2 == 0 else (1 + PUSH, 1.0)   # push in / pull out
+        D = nfr / FPS
+        push = (f"scale=w='trunc({W}*({z0}+({z1 - z0:.3f})*t/{D:.3f})/2)*2':h=-2:eval=frame:flags=bicubic,"
+                f"crop={W}:{H}")
+        fx = ",".join(fx_filters(FX[i], pre[i])) if i in FX else ""
         vf = (f"{crop}hqdn3d=2:2:4:4,scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
               f"crop={W}:{H},fps={FPS},colorchannelmixer=rr={gr:.3f}:gg={gg:.3f}:bb={gb:.3f},"
-              f"eq=gamma={gamma:.3f},{look['grade']},setsar=1")
+              f"eq=gamma={gamma:.3f},{look['grade']},{push}" + (f",{fx}" if fx else "") + ",setsar=1")
+        # NB: the per-frame push scale must come after colorchannelmixer (ffmpeg 6.1 crashes otherwise)
         cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{tin:.3f}", "-i", path]
         if i in LEAKS:   # flare in over the cut, decay over ~0.6 s
             c0 = pre[i] / FPS
@@ -270,15 +268,12 @@ def main():
         run(cmd + enc)
         parts.append(out)
         print(f"shot {i:2d} {[n for f0, n in SECTIONS if f0 <= i][-1]:5s} {p}@{t:5.2f} {(e - s) / FPS:.2f}s luma {lum:.2f} gamma {gamma:.2f} "
-              f"wb {gr:.2f}/{gg:.2f}/{gb:.2f}" + (f"  <- {TRANS[i][0]} {TRANS[i][1]}f" if i in TRANS else ""))
+              f"wb {gr:.2f}/{gg:.2f}/{gb:.2f}" + (f"  <- {TRANS[i][0]} {TRANS[i][1]}f" if i in TRANS else "  <- cut")
+              + (f" +{FX[i]}" if i in FX else "") + (" +leak" if i in LEAKS else ""))
 
     # 2. chain shots: hard cuts via concat, transitions via xfade centred on the beat
     total = ends[-1] / FPS
     hook_end = ends[0] / FPS
-    # keep the cream kinetic-type card clean (no glow/vignette), like the reference
-    type_t0 = (starts[-1] - pre[-1]) / FPS
-    type_t1 = starts[-1] / FPS + 8 * BEAT
-    no_fx = f"not(between(t,{type_t0:.3f},{type_t1:.3f}))"
     inputs, fc = [], []
     for x in parts:
         inputs += ["-i", x]
@@ -307,8 +302,8 @@ def main():
     fc.append(
         f"{cur}split[a][b];[b]curves=all='0/0 0.72/0 1/1',gblur=sigma=26,"
         "colorchannelmixer=rr=1.0:gg=0.78:bb=0.5[gl];"
-        f"[a][gl]blend=all_mode=screen:all_opacity={GLOW}:enable='{no_fx}',"
-        f"vignette=angle=PI/6:mode=forward:enable='{no_fx}',noise=c0s=8:c0f=t+u,format=yuv420p[v0];"
+        f"[a][gl]blend=all_mode=screen:all_opacity={GLOW},"
+        "vignette=angle=PI/6:mode=forward,noise=c0s=8:c0f=t+u,format=yuv420p[v0];"
         f"[{li}:v]format=rgba[t];[v0][t]overlay=0:0:eof_action=pass[v1];"
         f"[{gi}:v]format=rgba[g];[v1][g]overlay=0:0,format=yuv420p[v];"
         f"[{mi}:a]atrim=start={MUSIC_IN:.3f}:duration={total:.3f},asetpts=PTS-STARTPTS,"

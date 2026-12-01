@@ -2,9 +2,9 @@
 
 - logo_hook_frames: transparent overlay; the logo streaks in with motion blur and an
   ease-out, slowly pushes in, gets a light glint, then zooms through the camera.
-- ending_frames: kinetic-type outro on cream ("Come for the vibes" blur-typed per
-  letter -> whip out -> "stay for the" -> glitch -> red "people" -> motion-blur smash
-  to black) then the logo's cinematic entrance and slow push.
+- ending_frames: clean kinetic-type outro on a dark, slowly drifting amber backdrop:
+  words rise in out of a blur one at a time, glowing pill outlines draw themselves
+  around the key words, the block blurs away upward and the logo resolves in.
 """
 import math, os, random
 import numpy as np
@@ -17,6 +17,8 @@ RED = (214, 46, 52)           # matches the "People" red on the event sign
 DARK = (9, 10, 12)
 FONT_BOLD = "/usr/share/fonts/opentype/inter/InterDisplay-Bold.otf"
 FONT_BLACK = "/usr/share/fonts/opentype/inter/InterDisplay-Black.otf"
+FONT_SEMI = "/usr/share/fonts/opentype/inter/InterDisplay-SemiBold.otf"
+YELLOW = (236, 196, 24)        # logo yellow
 
 
 def ease_out_expo(t):
@@ -132,115 +134,145 @@ def logo_hook_frames(logo_path, n, outdir):
 
 # ---------- kinetic type outro ----------
 
-def draw_line(text, font, color, cy):
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    tw = d.textlength(text, font=font)
-    asc, desc = font.getmetrics()
-    d.text(((W - tw) / 2, cy - (asc + desc) / 2), text, font=font, fill=color)
-    return img
+def backdrop(n_total):
+    """Dark warm backdrop with a soft amber light swoosh; returns frame(f) -> RGBA."""
+    BW, BH = W + 240, H + 160
+    yy, xx = np.mgrid[0:BH, 0:BW].astype(np.float32)
+    base = np.zeros((BH, BW, 3), np.float32) + np.array(DARK, np.float32)
+    # broad arc of light low in frame (like the reference's light swoosh)
+    arc = np.abs((yy - BH * 0.86) - 0.00022 * (xx - BW * 0.35) ** 2) / (BH * 0.035)
+    sw = np.exp(-arc ** 2) * np.clip(1 - np.abs(xx - BW * 0.45) / (BW * 0.9), 0, 1)
+    glow = np.exp(-(((xx - BW * 0.5) / (BW * 0.55)) ** 2 + ((yy - BH * 0.82) / (BH * 0.22)) ** 2))
+    top = np.exp(-(((xx - BW * 0.75) / (BW * 0.5)) ** 2 + ((yy - BH * 0.05) / (BH * 0.25)) ** 2))
+    col = base + sw[..., None] * np.array([150, 92, 30]) + glow[..., None] * np.array([46, 26, 10]) \
+        + top[..., None] * np.array([28, 18, 10])
+    big = Image.fromarray(col.clip(0, 255).astype(np.uint8), "RGB").filter(ImageFilter.GaussianBlur(6))
+
+    def frame(f):
+        t = f / max(1, n_total - 1)
+        x = round(40 + 160 * t); y = round(20 + 60 * t)          # slow drift
+        return big.crop((x, y, x + W, y + H)).convert("RGBA")
+    return frame
 
 
-def typed_line(text, font, color, cy, f, start, spacing, char_frames=5):
-    """Letters fade + de-blur in one by one (left to right)."""
-    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+def layout(words, font, cy, key_gap=34):
+    """Centred line -> [(word, x, y_top)]. The last (key) word gets extra space before
+    it so its pill outline has room, as in the reference."""
     d = ImageDraw.Draw(Image.new("L", (1, 1)))
-    tw = d.textlength(text, font=font)
+    sp = d.textlength(" ", font=font)
+    widths = [d.textlength(w, font=font) for w in words]
+    total = sum(widths) + sp * (len(words) - 1) + key_gap
+    x = (W - total) / 2
     asc, desc = font.getmetrics()
-    x0 = (W - tw) / 2
-    k = 0
-    for i, ch in enumerate(text):
-        if ch == " ":
-            continue
-        t = (f - start - k * spacing) / char_frames
-        k += 1
-        if t <= 0:
-            continue
-        p = ease_out_expo(t)
-        x = x0 + d.textlength(text[:i], font=font)
-        g = Image.new("RGBA", (int(d.textlength(ch, font=font)) + 60, asc + desc + 60), (0, 0, 0, 0))
-        ImageDraw.Draw(g).text((30, 30), ch, font=font, fill=color + (255,))
-        if p < 0.999:
-            g = g.filter(ImageFilter.GaussianBlur(9 * (1 - p)))
-            r, gg, b, a = g.split(); g = Image.merge("RGBA", (r, gg, b, a.point(lambda v: v * p)))
-        img.alpha_composite(g, (round(x - 30), round(cy - (asc + desc) / 2 - 30 + 10 * (1 - p))))
-    return img
+    out = []
+    for i, (w, ww) in enumerate(zip(words, widths)):
+        if i == len(words) - 1:
+            x += key_gap
+        out.append((w, x, cy - (asc + desc) / 2))
+        x += ww + sp
+    return out
 
 
-def glitch(img, f, strength=1.0):
-    """Horizontal slice displacement + red/cyan channel split."""
-    rnd = random.Random(1000 + f)
-    a = np.asarray(img).copy()
-    y = 0
-    while y < H:
-        h = rnd.randint(6, 40)
-        if rnd.random() < 0.55:
-            a[y:y + h] = np.roll(a[y:y + h], int(rnd.randint(-60, 60) * strength), axis=1)
-        y += h
-    out = a.copy()
-    s = int(14 * strength)
-    out[..., 0] = np.roll(a[..., 0], s, axis=1)
-    out[..., 2] = np.roll(a[..., 2], -s, axis=1)
-    out[..., 3] = np.maximum(np.roll(a[..., 3], s, axis=1), np.roll(a[..., 3], -s, axis=1))
-    return Image.fromarray(out, "RGBA")
+def word_img(word, font, color):
+    d = ImageDraw.Draw(Image.new("L", (1, 1)))
+    asc, desc = font.getmetrics()
+    g = Image.new("RGBA", (int(d.textlength(word, font=font)) + 80, asc + desc + 80), (0, 0, 0, 0))
+    ImageDraw.Draw(g).text((40, 40), word, font=font, fill=color + (255,))
+    return g
+
+
+def fade_alpha(img, a):
+    if a >= 0.999:
+        return img
+    r, g, b, al = img.split()
+    return Image.merge("RGBA", (r, g, b, al.point(lambda v: v * a)))
+
+
+def rise_in(canvas, img, x, y, t, dy=26, blur=11):
+    """Word rises into place out of a blur. t: 0..1 progress (eased here)."""
+    if t <= 0:
+        return
+    p = ease_out_expo(t)
+    g = img.filter(ImageFilter.GaussianBlur(blur * (1 - p))) if p < 0.995 else img
+    canvas.alpha_composite(fade_alpha(g, min(1, p * 1.15)), (round(x - 40), round(y - 40 + dy * (1 - p))))
+
+
+def pill_points(box, r, n=360):
+    """Points around a rounded rectangle, clockwise from top centre."""
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) / 2
+    segs = [((cx, y0), (x1 - r, y0))]
+    pts = []
+    def arc(cxa, cya, a0, a1, k=40):
+        return [(cxa + r * math.cos(math.radians(a0 + (a1 - a0) * i / k)),
+                 cya + r * math.sin(math.radians(a0 + (a1 - a0) * i / k))) for i in range(k + 1)]
+    pts += [(cx + (x1 - r - cx) * i / 30, y0) for i in range(31)]
+    pts += arc(x1 - r, y0 + r, -90, 90)
+    pts += [(x1 - r - (x1 - r - (x0 + r)) * i / 60, y1) for i in range(61)]
+    pts += arc(x0 + r, y0 + r, 90, 270)
+    pts += [(x0 + r + (cx - (x0 + r)) * i / 30, y0) for i in range(31)]
+    return pts
+
+
+def draw_pill(canvas, box, progress, color, width=4):
+    """Glowing outline that draws itself around a word."""
+    if progress <= 0:
+        return
+    pts = pill_points(box, (box[3] - box[1]) / 2)
+    k = max(2, int(len(pts) * min(1, progress)))
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(lay).line(pts[:k], fill=color + (255,), width=width, joint="curve")
+    glow = lay.filter(ImageFilter.GaussianBlur(9))
+    canvas.alpha_composite(glow); canvas.alpha_composite(glow); canvas.alpha_composite(lay)
 
 
 def ending_frames(logo_path, beat_frames, n_total, outdir):
-    """Beat-locked outro. beat_frames = frames per beat (float)."""
+    """Beat-locked outro (16 beats). beat_frames = frames per beat (float)."""
     os.makedirs(outdir, exist_ok=True)
     B = beat_frames
-    f_s2, f_s3, f_s4 = round(4 * B), round(6 * B), round(8 * B)
-    small = ImageFont.truetype(FONT_BOLD, 92)
-    mid = ImageFont.truetype(FONT_BOLD, 104)
-    big = ImageFont.truetype(FONT_BLACK, 210)
-    cy = H * 0.47
-    l1 = draw_line("Come for the vibes", small, INK + (255,), cy)
-    l2 = draw_line("stay for the", mid, INK + (255,), cy)
-    l3 = draw_line("people", big, RED + (255,), cy)
+    bg = backdrop(n_total)
+    font = ImageFont.truetype(FONT_SEMI, 86)
+    asc, desc = font.getmetrics()
+    y1, y2 = H * 0.445, H * 0.445 + 118
+    L1 = layout(["Come", "for", "the", "vibes."], font, y1)
+    L2 = layout(["Stay", "for", "the", "people."], font, y2)
+    WHITE = (246, 243, 236)
+    imgs1 = [word_img(w, font, WHITE) for w, _, _ in L1]
+    imgs2 = [word_img(w, font, YELLOW if w == "people." else WHITE) for w, _, _ in L2]
+    s1 = [3, 6, 9, 13]                                     # word start frames, line 1
+    s2 = [round(4 * B) + k for k in (0, 3, 6, 10)]         # line 2 on beat 4
+    pill1 = (s1[-1] + 7, 10)                               # (start, frames)
+    pill2 = (s2[-1] + 7, 10)
+    exit0, exit_n = round(8 * B) - 8, 8                    # text has blurred away by beat 8
+    logo0 = round(8 * B)                                   # logo resolves in on beat 8
     base, core, P = logo_layer(logo_path, 860)
+    d = ImageDraw.Draw(Image.new("L", (1, 1)))
+
+    def pill_box(word, x, ytop):
+        w = d.textlength(word, font=font)
+        return (x - 24, ytop + asc * 0.18 - 14, x + w + 22, ytop + asc + desc * 0.55 + 14)
+
     for f in range(n_total):
-        if f < f_s4:
-            frame = Image.new("RGBA", (W, H), CREAM + (255,))
-            if f < f_s2:                                  # 1. blur-typed line, whip out left
-                ex = f_s2 - 6
-                if f < ex:
-                    frame.alpha_composite(typed_line("Come for the vibes", small, INK, cy, f, 2, 1.5))
-                else:
-                    q = ease_in_expo((f - ex) / 6)
-                    L = motion_blur(l1, 40 + 260 * q)
-                    tmp = Image.new("RGBA", (W, H), (0, 0, 0, 0)); tmp.alpha_composite(L, (round(-700 * q), 0))
-                    r, g, b, a = tmp.split(); tmp = Image.merge("RGBA", (r, g, b, a.point(lambda v: v * (1 - 0.7 * q))))
-                    frame.alpha_composite(tmp)
-            elif f < f_s3:                                # 2. "stay for the" scales in from blur
-                t = f - f_s2
-                p = ease_out_expo(t / 6)
-                layer = l2
-                if f >= f_s3 - 3:                         # glitch into "people"
-                    mix = l2 if f < f_s3 - 1 else l3
-                    layer = glitch(mix, f, 1.0)
-                    frame.alpha_composite(layer)
-                else:
-                    tmp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-                    place(tmp, layer, W / 2, H / 2, 1.25 - 0.25 * p, (1 - p) * 120, (1 - p) * 6, min(1, t / 3))
-                    frame.alpha_composite(tmp)
-            else:                                         # 3. red "people" settles, then smash right
-                t = f - f_s3
-                sm = f_s4 - 5
-                tmp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-                if f < sm:
-                    p = ease_out_expo(t / 5)
-                    place(tmp, l3, W / 2, H / 2, 1.08 - 0.08 * p + 0.02 * t / (sm - f_s3), 0, 0, 1)
-                    if t < 2:
-                        tmp = glitch(tmp, f, 0.6)
-                    frame.alpha_composite(tmp)
-                else:
-                    q = ease_in_expo((f - sm) / 5)
-                    place(tmp, l3, W / 2 + 900 * q, H / 2, 1.0 + 0.1 * q, 60 + 500 * q, 0, 1 - 0.5 * q)
-                    if f >= f_s4 - 2:                     # bg already cut to black under the streak
-                        frame = Image.new("RGBA", (W, H), DARK + (255,))
-                    frame.alpha_composite(tmp)
-        else:                                             # 4. black + logo cinematic entrance
-            frame = Image.new("RGBA", (W, H), DARK + (255,))
-            t = f - f_s4   # continues the smash: streaks in from the left
-            logo_motion(frame, base, core, P, t, n_total - f_s4, H * 0.47, direction=1, enter=15, glint_at=24)
+        frame = bg(f)
+        if f < exit0 + exit_n:
+            txt = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            for (w, x, y), im, st in zip(L1, imgs1, s1):
+                rise_in(txt, im, x, y, (f - st) / 7)
+            for (w, x, y), im, st in zip(L2, imgs2, s2):
+                rise_in(txt, im, x, y, (f - st) / 7)
+            draw_pill(txt, pill_box(*L1[-1]), ease_out_expo((f - pill1[0]) / pill1[1]), WHITE, 4)
+            draw_pill(txt, pill_box(*L2[-1]), ease_out_expo((f - pill2[0]) / pill2[1]), YELLOW, 4)
+            if f >= exit0:                                 # blur away upward
+                q = ease_in_expo((f - exit0) / exit_n)
+                txt = txt.filter(ImageFilter.GaussianBlur(16 * q))
+                txt = fade_alpha(txt, 1 - q)
+                tmp = Image.new("RGBA", (W, H), (0, 0, 0, 0)); tmp.alpha_composite(txt, (0, round(-70 * q)))
+                txt = tmp
+            frame.alpha_composite(txt)
+        if f >= logo0:                                     # logo resolves in out of a blur
+            t = f - logo0
+            p = ease_out_expo(t / 16)
+            layer = glint(base, core, P, (t - 22) / 16) if 22 <= t <= 38 else base
+            scale = 1.12 - 0.12 * p + 0.035 * t / max(1, n_total - logo0)
+            place(frame, layer, W / 2, H * 0.47 + 34 * (1 - p), scale, 0, 16 * (1 - p), min(1, p * 1.2))
         frame.convert("RGB").save(os.path.join(outdir, f"end_{f:04d}.png"), compress_level=1)
