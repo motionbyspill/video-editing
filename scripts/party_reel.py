@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Beat-synced Femz & Friends party reel.
 
-Look: cinematic night teal & orange (matched to the fce2af4d reference): deep blacks,
-teal-blue shadows, warm amber skin/practicals, rolled-off highlights, rounded film gate.
-Edit: cuts on a 2-beat grid, with cinematic transitions (flash, whip-blur, zoom punch,
-dissolves, light leaks, dip to black) centred on the beat.
+Look: moves section by section between the three reference grades (LOOKS): cinematic
+night teal & orange, muted cool film, and warm muted luxury; rounded film gate on top.
+Edit: cuts on a 2-beat grid with cinematic transitions (flash, whip-blur, zoom punch,
+dissolves, light leaks) centred on the beat. Animated logo entrance over the riser and a
+kinetic-type outro ending on the logo (scripts/motion.py).
 
 Usage:
   python3 scripts/party_reel.py SRC_DIR OUT.mp4 [--work DIR] [--storyboard]
@@ -65,8 +66,8 @@ EDL = [
     ("ea5e", 18.3, 1),   # 27
     ("76c8", 26.0, 2),   # 28 wide crowd
     ("a1e5", 7.00, 1),   # 29
-    ("069d", 6.30, 2),   # 30 "stay for the people"
-    ("ENDCARD", 0, 2),   # 31 logo card
+    ("069d", 6.30, 1),   # 30 "stay for the people"
+    ("ENDCARD", 0, 7),   # 31 kinetic-type outro + logo (14 beats, see motion.py)
 ]
 
 # Transition INTO shot k: (xfade type, frames). Missing = hard cut. Centred on the beat.
@@ -84,24 +85,44 @@ TRANS = {
     28: ("fade", 10),
     29: ("hblur", 6),
     30: ("fade", 8),
-    31: ("fadeblack", 16),  # dip to black into the logo
+    31: ("fadewhite", 4),   # flash into the cream type card
 }
 LEAKS = {1, 13, 24, 28}     # warm light leak flaring over the head of these shots
 
-TARGET_LUMA = 0.33   # per-shot exposure normalisation target (0-1)
 WB_STRENGTH = 0.75   # 0 = keep LED cast, 1 = full grey-world neutralisation
 GLOW = 0.12          # halation strength
 
-# Cinematic night teal & orange: deep (not lifted) blacks, teal-blue shadows, warm mids,
-# amber highlights rolled off hard; neon greens/magentas tamed.
-GRADE = ",".join([
-    "eq=contrast=1.0:saturation=0.88",
-    "huesaturation=saturation=-0.3:colors=g+m:strength=1",
-    "curves=r='0/0.025 0.12/0.075 0.35/0.30 0.65/0.63 1/0.91'"
-    ":g='0/0.035 0.12/0.105 0.35/0.32 0.65/0.59 1/0.86'"
-    ":b='0/0.05 0.12/0.145 0.35/0.345 0.65/0.53 1/0.75'",
-    "colorbalance=rs=-0.04:bs=0.045:gs=0.01:rm=0.04:bm=-0.04:rh=0.04:bh=-0.05",
-])
+# The grade moves between the three reference looks, section by section.
+LOOKS = {
+    # fce2 reference: cinematic night teal & orange. Deep blacks, teal-blue shadows,
+    # warm mids, amber highlights rolled off hard; neon greens/magentas tamed.
+    "night": dict(target=0.33, wb=(1.04, 1.0, 0.93), grade=",".join([
+        "eq=contrast=1.0:saturation=0.88",
+        "huesaturation=saturation=-0.3:colors=g+m:strength=1",
+        "curves=r='0/0.025 0.12/0.075 0.35/0.30 0.65/0.63 1/0.91'"
+        ":g='0/0.035 0.12/0.105 0.35/0.32 0.65/0.59 1/0.86'"
+        ":b='0/0.05 0.12/0.145 0.35/0.345 0.65/0.53 1/0.75'",
+        "colorbalance=rs=-0.04:bs=0.045:gs=0.01:rm=0.04:bm=-0.04:rh=0.04:bh=-0.05"])),
+    # 4f99 reference (ski trip): muted cool film. Lifted blacks, low saturation,
+    # cool shadows, soft rolled-off whites.
+    "film": dict(target=0.37, wb=(1.0, 1.0, 1.0), grade=",".join([
+        "eq=contrast=0.92:saturation=0.62",
+        "huesaturation=saturation=-0.25:colors=g+y:strength=1",
+        "curves=r='0/0.07 0.5/0.50 1/0.92':g='0/0.075 0.5/0.49 1/0.915':b='0/0.10 0.5/0.485 1/0.91'",
+        "colorbalance=bs=0.05:bm=-0.01:rh=0.02"])),
+    # bb71 reference (luxury lifestyle): warm muted. Lifted blacks, amber mids,
+    # creamy highlights.
+    "lux": dict(target=0.36, wb=(1.08, 1.0, 0.86), grade=",".join([
+        "eq=contrast=0.95:saturation=0.74",
+        "huesaturation=saturation=-0.25:colors=g+m:strength=1",
+        "curves=r='0/0.06 0.5/0.53 1/0.94':g='0/0.06 0.5/0.48 1/0.90':b='0/0.07 0.5/0.42 1/0.82'",
+        "colorbalance=rm=0.03:bm=-0.03:rh=0.02"])),
+}
+SECTIONS = [(0, "night"), (7, "film"), (14, "lux"), (21, "night"), (24, "film"), (28, "lux")]
+
+
+def look_of(i):
+    return LOOKS[[name for first, name in SECTIONS if first <= i][-1]]
 
 
 def run(cmd):
@@ -132,17 +153,16 @@ def shot_stats(path, t, dur):
                        capture_output=True)
     b = r.stdout
     if not b:
-        return TARGET_LUMA, (1, 1, 1)
+        return 0.3, (1, 1, 1)
     n = len(b) // 3
     rgb = [sum(b[c::3]) / n / 255 for c in range(3)]
     lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
     return lum, rgb
 
 
-def wb_gains(rgb):
+def wb_gains(rgb, tgt):
     """Partial grey-world white balance: pull the LED colour cast most of the way
-    to a slightly warm neutral (R:G:B = 1.04:1:0.93), keeping luminance."""
-    tgt = (1.04, 1.0, 0.93)
+    to the look's neutral (e.g. R:G:B = 1.04:1:0.93), keeping luminance."""
     m = sum(rgb) / 3 or 1e-3
     g = [max(0.72, min(1.4, (tgt[c] * m / max(rgb[c], 1e-3)) ** WB_STRENGTH)) for c in range(3)]
     k = 0.2126 * g[0] * rgb[0] + 0.7152 * g[1] * rgb[1] + 0.0722 * g[2] * rgb[2]
@@ -150,7 +170,7 @@ def wb_gains(rgb):
     return [x * k for x in g]
 
 
-def make_assets(work):
+def make_assets(work, n_hook, n_end):
     """Light leak, rounded film gate mask, logo layers."""
     from PIL import Image, ImageDraw, ImageFilter
     import numpy as np
@@ -167,34 +187,10 @@ def make_assets(work):
     m = m.filter(ImageFilter.GaussianBlur(1.2))
     gate.putalpha(Image.eval(m, lambda v: 255 - v))
     gate.save(os.path.join(work, "gate.png"))
-    # logo layers
-    logo = Image.open(LOGO).convert("RGBA")
-
-    def placed(width, cy, glow):
-        lw = width; lh = round(logo.height * lw / logo.width)
-        lg = logo.resize((lw, lh), Image.LANCZOS)
-        canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        pos = ((W - lw) // 2, int(cy - lh / 2))
-        if glow:
-            g = Image.new("RGBA", (W, H), (0, 0, 0, 0)); g.paste(lg, pos, lg)
-            r, gg, b, al = g.split()
-            halo = Image.merge("RGBA", (r, gg, b, al.point(lambda v: v * 0.55)))
-            halo = halo.filter(ImageFilter.GaussianBlur(28))
-            shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-            shadow.paste(Image.new("RGBA", lg.size, (0, 0, 0, 170)), (pos[0], pos[1] + 8), lg)
-            shadow = shadow.filter(ImageFilter.GaussianBlur(14))
-            canvas = Image.alpha_composite(shadow, halo)
-        canvas.alpha_composite(lg, pos)
-        return canvas
-
-    placed(820, H * 0.42, True).save(os.path.join(work, "logo_hook.png"))
-    card = Image.new("RGBA", (W, H), (12, 13, 15, 255))
-    yy2 = np.mgrid[0:H, 0:W][0].astype(float)
-    warm = np.clip(1 - np.sqrt(((np.mgrid[0:H, 0:W][1] - W / 2) / (W * 0.8)) ** 2 + ((yy2 - H * 0.47) / (H * 0.32)) ** 2), 0, 1) ** 2
-    bg = np.dstack([12 + 38 * warm, 13 + 24 * warm, 15 + 10 * warm, np.full_like(warm, 255)]).astype(np.uint8)
-    card = Image.fromarray(bg, "RGBA")
-    card.alpha_composite(placed(880, H * 0.47, True))
-    card.convert("RGB").save(os.path.join(work, "endcard.png"))
+    # animated logo (hook overlay) + kinetic-type outro
+    import motion
+    motion.logo_hook_frames(LOGO, n_hook, os.path.join(work, "hook"))
+    motion.ending_frames(LOGO, BEAT * FPS, n_end, os.path.join(work, "end"))
 
 
 def main():
@@ -229,7 +225,7 @@ def main():
             sheet.paste(im, ((i % cols) * 168, (i // cols) * 300))
         sheet.save(a.out); print("storyboard ->", a.out); return
 
-    make_assets(a.work)
+    make_assets(a.work, ends[0] - starts[0], ends[-1] - starts[-1])
 
     # Handles: a transition of d frames into shot k takes d//2 extra tail frames from
     # shot k-1 and d - d//2 extra head frames from shot k, so it is centred on the cut.
@@ -245,8 +241,9 @@ def main():
         enc = ["-frames:v", str(nfr), "-an", "-c:v", "libx264", "-crf", "14", "-preset", "fast",
                "-pix_fmt", "yuv420p", out]
         if p == "ENDCARD":
-            run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", str(FPS), "-i",
-                 os.path.join(a.work, "endcard.png"), "-vf", "setsar=1,format=yuv420p", *enc])
+            run(["ffmpeg", "-v", "error", "-y", "-framerate", str(FPS), "-i",
+                 os.path.join(a.work, "end", "end_%04d.png"),
+                 "-vf", f"tpad=start={pre[i]}:start_mode=clone,setsar=1,format=yuv420p", *enc])
             parts.append(out); print(f"shot {i:2d} ENDCARD {nfr / FPS:.2f}s"); continue
         path = src(a.src, p)
         tin = t - pre[i] / FPS
@@ -254,12 +251,13 @@ def main():
             sys.exit(f"shot {i}: in-point too early for a {pre[i]}-frame head handle")
         w, h = probe(path)
         lum, rgb = shot_stats(path, t, (e - s) / FPS)
-        gr, gg, gb = wb_gains(rgb)
-        gamma = max(0.85, min(1.7, math.log(max(lum, 0.02)) / math.log(TARGET_LUMA)))  # >1 brightens
+        look = look_of(i)
+        gr, gg, gb = wb_gains(rgb, look["wb"])
+        gamma = max(0.85, min(1.7, math.log(max(lum, 0.02)) / math.log(look["target"])))  # >1 brightens
         crop = "crop=ih*9/16:ih," if w > h else ""
         vf = (f"{crop}hqdn3d=2:2:4:4,scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,"
               f"crop={W}:{H},fps={FPS},colorchannelmixer=rr={gr:.3f}:gg={gg:.3f}:bb={gb:.3f},"
-              f"eq=gamma={gamma:.3f},{GRADE},setsar=1")
+              f"eq=gamma={gamma:.3f},{look['grade']},setsar=1")
         cmd = ["ffmpeg", "-v", "error", "-y", "-ss", f"{tin:.3f}", "-i", path]
         if i in LEAKS:   # flare in over the cut, decay over ~0.6 s
             c0 = pre[i] / FPS
@@ -271,12 +269,16 @@ def main():
             cmd += ["-vf", vf]
         run(cmd + enc)
         parts.append(out)
-        print(f"shot {i:2d} {p}@{t:5.2f} {(e - s) / FPS:.2f}s luma {lum:.2f} gamma {gamma:.2f} "
+        print(f"shot {i:2d} {[n for f0, n in SECTIONS if f0 <= i][-1]:5s} {p}@{t:5.2f} {(e - s) / FPS:.2f}s luma {lum:.2f} gamma {gamma:.2f} "
               f"wb {gr:.2f}/{gg:.2f}/{gb:.2f}" + (f"  <- {TRANS[i][0]} {TRANS[i][1]}f" if i in TRANS else ""))
 
     # 2. chain shots: hard cuts via concat, transitions via xfade centred on the beat
     total = ends[-1] / FPS
     hook_end = ends[0] / FPS
+    # keep the cream kinetic-type card clean (no glow/vignette), like the reference
+    type_t0 = (starts[-1] - pre[-1]) / FPS
+    type_t1 = starts[-1] / FPS + 8 * BEAT
+    no_fx = f"not(between(t,{type_t0:.3f},{type_t1:.3f}))"
     inputs, fc = [], []
     for x in parts:
         inputs += ["-i", x]
@@ -299,17 +301,15 @@ def main():
 
     n_in = len(parts)
     li, gi, mi = n_in, n_in + 1, n_in + 2
-    inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", os.path.join(a.work, "logo_hook.png"),
+    inputs += ["-framerate", str(FPS), "-i", os.path.join(a.work, "hook", "hook_%04d.png"),
                "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", os.path.join(a.work, "gate.png"),
                "-i", src(a.src, MUSIC)]
     fc.append(
         f"{cur}split[a][b];[b]curves=all='0/0 0.72/0 1/1',gblur=sigma=26,"
         "colorchannelmixer=rr=1.0:gg=0.78:bb=0.5[gl];"
-        f"[a][gl]blend=all_mode=screen:all_opacity={GLOW},"
-        "vignette=angle=PI/6:mode=forward,noise=c0s=8:c0f=t+u,format=yuv420p[v0];"
-        f"[{li}:v]format=rgba,fade=t=in:st=0.10:d=0.45:alpha=1,"
-        f"fade=t=out:st={hook_end - 0.30:.3f}:d=0.22:alpha=1[t];"
-        f"[v0][t]overlay=0:0:enable='lte(t,{hook_end:.3f})'[v1];"
+        f"[a][gl]blend=all_mode=screen:all_opacity={GLOW}:enable='{no_fx}',"
+        f"vignette=angle=PI/6:mode=forward:enable='{no_fx}',noise=c0s=8:c0f=t+u,format=yuv420p[v0];"
+        f"[{li}:v]format=rgba[t];[v0][t]overlay=0:0:eof_action=pass[v1];"
         f"[{gi}:v]format=rgba[g];[v1][g]overlay=0:0,format=yuv420p[v];"
         f"[{mi}:a]atrim=start={MUSIC_IN:.3f}:duration={total:.3f},asetpts=PTS-STARTPTS,"
         f"afade=t=in:d=0.05,afade=t=out:st={total - FADE_OUT:.3f}:d={FADE_OUT},"
