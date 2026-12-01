@@ -12,21 +12,23 @@ import argparse, glob, json, math, os, subprocess, sys
 FPS = 25
 W, H = 1080, 1920
 
-# Beat grid measured from the music bed (916c...): 149.75 BPM, accent at 0.94 s,
-# cut grid = every 2 beats.
-BPM = 149.75
+# Music: "Ayo (Life Is Real)" DJ Johnny edit, 122.01 BPM. The drop's downbeat is at
+# 224.323 s; the bed starts one bar earlier so the hook plays over the riser and the
+# first cut lands on the drop.
+BPM = 122.01
 BEAT = 60 / BPM
-GRID0 = 0.941
-UNIT = 2 * BEAT                 # 0.8013 s
-MUSIC = "916c"                  # audio bed clip
-MUSIC_IN = 0.0
+UNIT = 2 * BEAT                 # cut grid = every 2 beats (0.98 s)
+GRID0 = 4 * BEAT                # reel time of the drop (hook length = 1 bar)
+MUSIC = "f5bb"                  # audio bed (filename prefix in SRC_DIR)
+MUSIC_IN = 224.323 - GRID0      # 222.356 s
+FADE_OUT = 1.5
 
-# (clip prefix, in-point seconds, length in grid units). First shot runs from 0
-# to the first grid line plus its units.
+# (clip prefix, in-point seconds, length in grid units). Shot boundaries sit at
+# GRID0 + cumulative_units * UNIT; the hook has 0 units, so it ends on the drop.
 EDL = [
-    ("76c8", 0.30, 1),   # hook: laughing to camera  + title
-    ("38d9", 6.00, 1),   # "come for the vibes" sign
-    ("6da4", 1.50, 2),   # wide: crowd under bunting
+    ("76c8", 0.30, 0),   # hook over the riser: laughing to camera + title
+    ("38d9", 6.00, 1),   # DROP: "come for the vibes" sign
+    ("6da4", 1.50, 1),   # wide: crowd under bunting
     ("a1e5", 3.00, 1),   # event sign
     ("069d", 1.00, 1),   # dancing with sign
     ("ab73", 0.50, 1),
@@ -35,26 +37,26 @@ EDL = [
     ("7997", 2.70, 0.5), # red neon  (burst)
     ("7997", 3.80, 1),   # green neon
     ("ea5e", 11.0, 1),
-    ("916c", 14.5, 1),
-    ("cbc1", 8.30, 1),
+    ("916c", 14.5, 0.5),
+    ("cbc1", 8.30, 0.5),
     ("cbc1", 6.70, 1),   # women laughing
     ("76c8", 5.00, 1),
     ("069d", 5.50, 0.5),
     ("ab73", 9.00, 0.5),
     ("ea5e", 15.8, 1),
-    ("916c", 3.70, 1),
-    ("5384", 12.5, 1),
+    ("916c", 3.70, 0.5),
+    ("5384", 12.5, 0.5),
     ("1ddb", 8.00, 1),
     ("38d9", 14.5, 1),
     ("916c", 22.0, 1),
     ("916c", 18.5, 1),
-    ("ab73", 15.0, 2),   # wide bunting
+    ("ab73", 15.0, 1),   # wide bunting
     ("7997", 6.00, 1),
     ("cbc1", 1.60, 1),
     ("ea5e", 18.3, 1),
     ("76c8", 26.0, 2),   # wide crowd
     ("a1e5", 7.00, 1),
-    ("069d", 6.30, 2),   # outro: "stay for the people"
+    ("069d", 6.30, 2),   # outro: "stay for the people", ends on a bar line
 ]
 
 TITLE = "SATURDAY NIGHT"
@@ -202,7 +204,7 @@ def main():
         f"fade=t=out:st={hook_end - 0.25:.3f}:d=0.25:alpha=1[t];"
         f"[v0][t]overlay=0:0:enable='lte(t,{hook_end:.3f})'[v];"
         f"[2:a]atrim=start={MUSIC_IN}:duration={total:.3f},asetpts=PTS-STARTPTS,"
-        f"afade=t=in:d=0.05,afade=t=out:st={total - 0.8:.3f}:d=0.8,"
+        f"afade=t=in:d=0.05,afade=t=out:st={total - FADE_OUT:.3f}:d={FADE_OUT},"
         "loudnorm=I=-14:TP=-1.0:LRA=9[a]"
     )
     run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
