@@ -1,10 +1,17 @@
 //@version=6
-indicator("MTF Separators", shorttitle = "MTF Sep", overlay = true, max_lines_count = 500)
+indicator("MTF Separators", shorttitle = "MTF Sep", overlay = true, max_lines_count = 500, max_labels_count = 500, max_bars_back = 5000)
 
 // Pick any separator timeframe (higher than your chart) in up to 4 slots.
-// Each shows the last 3 period starts (incl. the current candle) + 1 forward.
+// Each shows the last 3 period starts (incl. the current candle) + 1 forward,
+// with the candle's open time printed at the top of each line.
 
 GG = "Global"
+tzIn       = input.string("UTC+0", "Label time zone", options = ["Exchange", "UTC-10", "UTC-9", "UTC-8", "UTC-7", "UTC-6", "UTC-5", "UTC-4", "UTC-3", "UTC-2", "UTC-1", "UTC+0", "UTC+1", "UTC+2", "UTC+3", "UTC+4", "UTC+5", "UTC+6", "UTC+7", "UTC+8", "UTC+9", "UTC+10", "UTC+11", "UTC+12", "UTC+13", "UTC+14", "UTC+3:30", "UTC+5:30", "UTC+5:45", "UTC+9:30"], group = GG)
+heightIn   = input.string("Price range", "Line height", options = ["Price range", "Full chart"], group = GG,
+     tooltip = "Price range = lines only span the high/low of the area the separators cover.")
+padIn      = input.float(5, "Extra height above/below %", minval = 0, maxval = 100, step = 1, group = GG)
+lblSizeIn  = input.string("Small", "Label size", options = ["Tiny", "Small", "Normal", "Large"], group = GG)
+lblDateIn  = input.bool(false, "Add date to intraday labels", group = GG)
 skipWkndIn = input.string("Auto", "Skip weekends (future Daily lines)", options = ["Auto", "On", "Off"], group = GG,
      tooltip = "Auto = skip Sat/Sun on everything except crypto.")
 futStyleIn = input.string("Same as past", "Forward line type", options = ["Same as past", "Solid", "Dashed", "Dotted"], group = GG)
@@ -12,13 +19,14 @@ showWarn   = input.bool(true, "Show setup warnings on chart", group = GG)
 
 G1 = "Separator 1"
 on1  = input.bool(true, "Show", group = G1)
-tf1  = input.timeframe("120", "Timeframe", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "90", "60", "30", "15", "5"], group = G1)
+tf1  = input.timeframe("60", "Timeframe", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "90", "60", "30", "15", "5"], group = G1)
 col1 = input.color(color.yellow, "Colour", group = G1)
 op1  = input.int(100, "Opacity %", minval = 0, maxval = 100, group = G1)
 w1   = input.int(1, "Size", minval = 1, maxval = 10, group = G1)
 st1  = input.string("Dashed", "Type", options = ["Solid", "Dashed", "Dotted"], group = G1)
 bk1  = input.int(3, "Look back", minval = 0, maxval = 50, group = G1)
 ah1  = input.int(1, "Forward", minval = 0, maxval = 50, group = G1)
+lb1  = input.bool(true, "Show time label", group = G1)
 
 G2 = "Separator 2"
 on2  = input.bool(false, "Show", group = G2)
@@ -29,6 +37,7 @@ w2   = input.int(2, "Size", minval = 1, maxval = 10, group = G2)
 st2  = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G2)
 bk2  = input.int(3, "Look back", minval = 0, maxval = 50, group = G2)
 ah2  = input.int(1, "Forward", minval = 0, maxval = 50, group = G2)
+lb2  = input.bool(true, "Show time label", group = G2)
 
 G3 = "Separator 3"
 on3  = input.bool(false, "Show", group = G3)
@@ -39,6 +48,7 @@ w3   = input.int(2, "Size", minval = 1, maxval = 10, group = G3)
 st3  = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G3)
 bk3  = input.int(3, "Look back", minval = 0, maxval = 50, group = G3)
 ah3  = input.int(1, "Forward", minval = 0, maxval = 50, group = G3)
+lb3  = input.bool(true, "Show time label", group = G3)
 
 G4 = "Separator 4"
 on4  = input.bool(false, "Show", group = G4)
@@ -49,6 +59,7 @@ w4   = input.int(3, "Size", minval = 1, maxval = 10, group = G4)
 st4  = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G4)
 bk4  = input.int(3, "Look back", minval = 0, maxval = 50, group = G4)
 ah4  = input.int(1, "Forward", minval = 0, maxval = 50, group = G4)
+lb4  = input.bool(true, "Show time label", group = G4)
 
 DAY_MS = 86400000
 
@@ -92,54 +103,132 @@ f_next(simple string tf, int t) =>
                 nt := nextDay
     nt
 
-f_vline(int t, color c, string st, int w) =>
-    line.new(x1 = t, y1 = close, x2 = t, y2 = close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = c, style = st, width = w)
 
-// One separator: lines at the start of the last `back` periods of `tf`
-// (including the current one) plus `ahead` projected future period starts.
-f_slot(bool on, simple string tf, color col, int opac, int w, string stName, int back, int ahead, array<line> lines, array<int> starts) =>
-    bool valid = on and timeframe.in_seconds(tf) >= timeframe.in_seconds()
+f_tz(string z) =>
+    switch z
+        "Exchange" => syminfo.timezone
+        "UTC+0"    => "UTC"
+        "UTC+3:30" => "GMT+0330"
+        "UTC+5:30" => "GMT+0530"
+        "UTC+5:45" => "GMT+0545"
+        "UTC+9:30" => "GMT+0930"
+        => z
+
+f_size(string s) =>
+    switch s
+        "Tiny"   => size.tiny
+        "Normal" => size.normal
+        "Large"  => size.large
+        => size.small
+
+string TZ = f_tz(tzIn)
+bool fullH = heightIn == "Full chart"
+
+// Text for the label: clock time for intraday separators, date for D/W/M.
+f_text(simple string tf, int t) =>
+    string txt = ""
+    if str.endswith(tf, "M")
+        txt := str.format_time(t, "MMM yyyy", TZ)
+    else if str.endswith(tf, "W") or str.endswith(tf, "D")
+        txt := str.format_time(t, "dd MMM", TZ)
+    else
+        txt := str.format_time(t, lblDateIn ? "dd MMM HH:mm" : "HH:mm", TZ)
+    txt
+
+// Records the start time + bar index of each new period of `tf`.
+f_track(bool valid, simple string tf, int back, array<int> starts, array<int> bars) =>
     int ps = time(tf)
     int psPrev = ps[1]
     if valid and not na(ps) and (na(psPrev) or ps != psPrev)
         array.push(starts, ps)
+        array.push(bars, bar_index)
         while array.size(starts) > math.max(back, 1)
             array.shift(starts)
-
-    if barstate.islast
-        while array.size(lines) > 0
-            line.delete(array.pop(lines))
-        int n = array.size(starts)
-        if valid and n > 0
-            color c = color.new(col, 100 - opac)
-            string st = f_style(stName)
-            string fst = futStyleIn == "Same as past" ? st : f_style(futStyleIn)
-            if back > 0
-                for i = 0 to n - 1
-                    array.push(lines, f_vline(array.get(starts, i), c, st, w))
-            if ahead > 0
-                int cur = array.get(starts, n - 1)
-                int t = time_close(tf)
-                if na(t)
-                    t := f_next(tf, cur)
-                for j = 1 to ahead
-                    array.push(lines, f_vline(t, c, fst, w))
-                    t := f_next(tf, t)
+            array.shift(bars)
     true
 
-var array<line> L1 = array.new<line>()
-var array<line> L2 = array.new<line>()
-var array<line> L3 = array.new<line>()
-var array<line> L4 = array.new<line>()
-var array<int> S1 = array.new<int>()
-var array<int> S2 = array.new<int>()
-var array<int> S3 = array.new<int>()
-var array<int> S4 = array.new<int>()
+f_one(int t, string txt, bool showLbl, color c, string st, int w, float top, float bot, array<line> lines, array<label> labels) =>
+    array.push(lines, line.new(x1 = t, y1 = bot, x2 = t, y2 = top, xloc = xloc.bar_time, extend = fullH ? extend.both : extend.none, color = c, style = st, width = w))
+    if showLbl
+        array.push(labels, label.new(x = t, y = top, text = txt, xloc = xloc.bar_time, yloc = yloc.price, style = label.style_label_down, color = color.new(color.black, 100), textcolor = c, size = f_size(lblSizeIn)))
+    true
 
-f_slot(on1, tf1, col1, op1, w1, st1, bk1, ah1, L1, S1)
-f_slot(on2, tf2, col2, op2, w2, st2, bk2, ah2, L2, S2)
-f_slot(on3, tf3, col3, op3, w3, st3, bk3, ah3, L3, S3)
-f_slot(on4, tf4, col4, op4, w4, st4, bk4, ah4, L4, S4)
+f_draw(bool valid, simple string tf, color col, int opac, int w, string stName, int back, int ahead, bool showLbl, array<int> starts, array<line> lines, array<label> labels, float top, float bot) =>
+    while array.size(lines) > 0
+        line.delete(array.pop(lines))
+    while array.size(labels) > 0
+        label.delete(array.pop(labels))
+    int n = array.size(starts)
+    if valid and n > 0
+        color c = color.new(col, 100 - opac)
+        string st = f_style(stName)
+        string fst = futStyleIn == "Same as past" ? st : f_style(futStyleIn)
+        if back > 0
+            for i = 0 to n - 1
+                int t0 = array.get(starts, i)
+                f_one(t0, f_text(tf, t0), showLbl, c, st, w, top, bot, lines, labels)
+        if ahead > 0
+            int t = time_close(tf)
+            if na(t)
+                t := f_next(tf, array.get(starts, n - 1))
+            for j = 1 to ahead
+                f_one(t, f_text(tf, t), showLbl, c, fst, w, top, bot, lines, labels)
+                t := f_next(tf, t)
+    true
+
+// ── Run ─────────────────────────────────────────────────────────────────────
+var array<int>   S1 = array.new<int>()
+var array<int>   B1 = array.new<int>()
+var array<line>  L1 = array.new<line>()
+var array<label> T1 = array.new<label>()
+bool v1 = on1 and timeframe.in_seconds(tf1) >= timeframe.in_seconds()
+f_track(v1, tf1, bk1, S1, B1)
+
+var array<int>   S2 = array.new<int>()
+var array<int>   B2 = array.new<int>()
+var array<line>  L2 = array.new<line>()
+var array<label> T2 = array.new<label>()
+bool v2 = on2 and timeframe.in_seconds(tf2) >= timeframe.in_seconds()
+f_track(v2, tf2, bk2, S2, B2)
+
+var array<int>   S3 = array.new<int>()
+var array<int>   B3 = array.new<int>()
+var array<line>  L3 = array.new<line>()
+var array<label> T3 = array.new<label>()
+bool v3 = on3 and timeframe.in_seconds(tf3) >= timeframe.in_seconds()
+f_track(v3, tf3, bk3, S3, B3)
+
+var array<int>   S4 = array.new<int>()
+var array<int>   B4 = array.new<int>()
+var array<line>  L4 = array.new<line>()
+var array<label> T4 = array.new<label>()
+bool v4 = on4 and timeframe.in_seconds(tf4) >= timeframe.in_seconds()
+f_track(v4, tf4, bk4, S4, B4)
+
+if barstate.islast
+    // Price range covered by the oldest separator shown, up to now.
+    int firstBar = bar_index
+    if v1 and array.size(B1) > 0
+        firstBar := math.min(firstBar, array.get(B1, 0))
+    if v2 and array.size(B2) > 0
+        firstBar := math.min(firstBar, array.get(B2, 0))
+    if v3 and array.size(B3) > 0
+        firstBar := math.min(firstBar, array.get(B3, 0))
+    if v4 and array.size(B4) > 0
+        firstBar := math.min(firstBar, array.get(B4, 0))
+    int len = math.min(bar_index - firstBar + 1, 4999)
+    float hi = high
+    float lo = low
+    for k = 0 to len - 1
+        hi := math.max(hi, high[k])
+        lo := math.min(lo, low[k])
+    float pad = (hi - lo) * padIn / 100
+    float top = hi + pad
+    float bot = lo - pad
+    f_draw(v1, tf1, col1, op1, w1, st1, bk1, ah1, lb1, S1, L1, T1, top, bot)
+    f_draw(v2, tf2, col2, op2, w2, st2, bk2, ah2, lb2, S2, L2, T2, top, bot)
+    f_draw(v3, tf3, col3, op3, w3, st3, bk3, ah3, lb3, S3, L3, T3, top, bot)
+    f_draw(v4, tf4, col4, op4, w4, st4, bk4, ah4, lb4, S4, L4, T4, top, bot)
 
 f_warn(int slot, bool on, simple string tf) =>
     string m = ""
