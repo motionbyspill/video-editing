@@ -20,10 +20,10 @@ showWarn   = input.bool(true, "Show setup warnings on chart", group = GG)
 G1 = "Separator 1"
 on1  = input.bool(true, "Show", group = G1)
 tf1  = input.timeframe("60", "Timeframe", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "90", "60", "30", "15", "5"], group = G1)
-col1 = input.color(color.yellow, "Colour", group = G1)
+col1 = input.color(#787B86, "Colour", group = G1)
 op1  = input.int(100, "Opacity %", minval = 0, maxval = 100, group = G1)
 w1   = input.int(1, "Size", minval = 1, maxval = 10, group = G1)
-st1  = input.string("Dashed", "Type", options = ["Solid", "Dashed", "Dotted"], group = G1)
+st1  = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G1)
 bk1  = input.int(3, "Look back", minval = 0, maxval = 50, group = G1)
 ah1  = input.int(1, "Forward", minval = 0, maxval = 50, group = G1)
 lb1  = input.bool(true, "Show time label", group = G1)
@@ -150,7 +150,7 @@ f_track(bool valid, simple string tf, int back, array<int> starts, array<int> ba
 f_one(int t, string txt, bool showLbl, color c, string st, int w, float top, float bot, array<line> lines, array<label> labels) =>
     array.push(lines, line.new(x1 = t, y1 = bot, x2 = t, y2 = top, xloc = xloc.bar_time, extend = fullH ? extend.both : extend.none, color = c, style = st, width = w))
     if showLbl
-        array.push(labels, label.new(x = t, y = top, text = txt, xloc = xloc.bar_time, yloc = yloc.price, style = label.style_label_down, color = color.new(color.black, 100), textcolor = c, size = f_size(lblSizeIn)))
+        array.push(labels, label.new(x = t, y = top, text = txt, xloc = xloc.bar_time, yloc = yloc.price, style = label.style_label_down, color = color.new(color.black, 100), textcolor = c, size = f_size(lblSizeIn), text_font_family = font.family_monospace))
     true
 
 f_draw(bool valid, simple string tf, color col, int opac, int w, string stName, int back, int ahead, bool showLbl, array<int> starts, array<line> lines, array<label> labels, float top, float bot) =>
