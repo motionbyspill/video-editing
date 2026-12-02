@@ -95,7 +95,6 @@ f_next(simple string tf, int t) =>
 f_vline(int t, color c, string st, int w) =>
     line.new(x1 = t, y1 = close, x2 = t, y2 = close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = c, style = st, width = w)
 
-// One slot: divides the last `nCandles` candles of `ptf` into `ctf` pieces.
 // One separator: lines at the start of the last `back` periods of `tf`
 // (including the current one) plus `ahead` projected future period starts.
 f_slot(bool on, simple string tf, color col, int opac, int w, string stName, int back, int ahead, array<line> lines, array<int> starts) =>
