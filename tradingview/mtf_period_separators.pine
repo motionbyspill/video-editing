@@ -1,62 +1,73 @@
-// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
 //@version=6
-indicator("MTF Period Separators", shorttitle = "MTF Sep", overlay = true, max_lines_count = 500)
+indicator("MTF Candle Dividers", shorttitle = "MTF Div", overlay = true, max_lines_count = 500)
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Up to 4 independent vertical period separators. Each slot picks its own
-// timeframe and has its own colour, opacity, width, line type, and how many
-// separators to show back (history) and ahead (future, projected).
+// 4 independent slots. Each slot picks a CANDLE timeframe (e.g. 1 hour) and a
+// DIVIDER timeframe (e.g. 15 min). Divider lines are drawn only inside the
+// current candle of that timeframe (e.g. 4 × 15m lines inside the current 1H),
+// and roll forward automatically when the next candle opens.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// ── Global ──────────────────────────────────────────────────────────────────
 GG = "Global"
-skipWkndIn  = input.string("Auto", "Skip weekends on future Daily lines", options = ["Auto", "On", "Off"], group = GG,
+skipWkndIn = input.string("Auto", "Skip weekends (Daily dividers)", options = ["Auto", "On", "Off"], group = GG,
      tooltip = "Auto = skip Sat/Sun on everything except crypto.")
-futStyleIn  = input.string("Same as past", "Future lines type", options = ["Same as past", "Solid", "Dashed", "Dotted"], group = GG)
+showWarn   = input.bool(true, "Show setup warnings on chart", group = GG)
 
-// ── Slot inputs (repeated because input options must be literal) ─────────────
-G1 = "Separator 1"
-on1   = input.bool(true, "Show", group = G1, inline = "a1")
-tf1   = input.timeframe("1D", "", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G1, inline = "a1")
-col1  = input.color(color.yellow, "Colour", group = G1)
-op1   = input.int(100, "Opacity %", minval = 0, maxval = 100, group = G1)
-w1    = input.int(1, "Size", minval = 1, maxval = 10, group = G1)
-st1   = input.string("Dashed", "Type", options = ["Solid", "Dashed", "Dotted"], group = G1)
-bk1   = input.int(5, "Back", minval = 0, maxval = 50, group = G1)
-ah1   = input.int(5, "Ahead", minval = 0, maxval = 50, group = G1)
+// ── Slot 1 ──────────────────────────────────────────────────────────────────
+G1 = "Slot 1"
+on1  = input.bool(true, "Show", group = G1)
+pt1  = input.timeframe("60", "Candle", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G1)
+ct1  = input.timeframe("15", "Divide into", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G1)
+nb1  = input.int(1, "Candles (1 = current only)", minval = 1, maxval = 20, group = G1)
+col1 = input.color(color.yellow, "Colour", group = G1)
+op1  = input.int(100, "Opacity %", minval = 0, maxval = 100, group = G1)
+w1   = input.int(1, "Size", minval = 1, maxval = 10, group = G1)
+st1  = input.string("Dashed", "Type", options = ["Solid", "Dashed", "Dotted"], group = G1)
+ed1  = input.bool(false, "Candle close line", group = G1, inline = "e1")
+ec1  = input.color(color.white, "", group = G1, inline = "e1")
 
-G2 = "Separator 2"
-on2   = input.bool(false, "Show", group = G2, inline = "a2")
-tf2   = input.timeframe("1W", "", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G2, inline = "a2")
-col2  = input.color(color.blue, "Colour", group = G2)
-op2   = input.int(80, "Opacity %", minval = 0, maxval = 100, group = G2)
-w2    = input.int(2, "Size", minval = 1, maxval = 10, group = G2)
-st2   = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G2)
-bk2   = input.int(5, "Back", minval = 0, maxval = 50, group = G2)
-ah2   = input.int(5, "Ahead", minval = 0, maxval = 50, group = G2)
+// ── Slot 2 ──────────────────────────────────────────────────────────────────
+G2 = "Slot 2"
+on2  = input.bool(true, "Show", group = G2)
+pt2  = input.timeframe("240", "Candle", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G2)
+ct2  = input.timeframe("60", "Divide into", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G2)
+nb2  = input.int(1, "Candles (1 = current only)", minval = 1, maxval = 20, group = G2)
+col2 = input.color(color.aqua, "Colour", group = G2)
+op2  = input.int(80, "Opacity %", minval = 0, maxval = 100, group = G2)
+w2   = input.int(2, "Size", minval = 1, maxval = 10, group = G2)
+st2  = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G2)
+ed2  = input.bool(false, "Candle close line", group = G2, inline = "e2")
+ec2  = input.color(color.white, "", group = G2, inline = "e2")
 
-G3 = "Separator 3"
-on3   = input.bool(false, "Show", group = G3, inline = "a3")
-tf3   = input.timeframe("240", "", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G3, inline = "a3")
-col3  = input.color(color.orange, "Colour", group = G3)
-op3   = input.int(60, "Opacity %", minval = 0, maxval = 100, group = G3)
-w3    = input.int(1, "Size", minval = 1, maxval = 10, group = G3)
-st3   = input.string("Dotted", "Type", options = ["Solid", "Dashed", "Dotted"], group = G3)
-bk3   = input.int(5, "Back", minval = 0, maxval = 50, group = G3)
-ah3   = input.int(5, "Ahead", minval = 0, maxval = 50, group = G3)
+// ── Slot 3 ──────────────────────────────────────────────────────────────────
+G3 = "Slot 3"
+on3  = input.bool(false, "Show", group = G3)
+pt3  = input.timeframe("1D", "Candle", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G3)
+ct3  = input.timeframe("480", "Divide into", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G3)
+nb3  = input.int(1, "Candles (1 = current only)", minval = 1, maxval = 20, group = G3)
+col3 = input.color(color.orange, "Colour", group = G3)
+op3  = input.int(80, "Opacity %", minval = 0, maxval = 100, group = G3)
+w3   = input.int(2, "Size", minval = 1, maxval = 10, group = G3)
+st3  = input.string("Dotted", "Type", options = ["Solid", "Dashed", "Dotted"], group = G3)
+ed3  = input.bool(false, "Candle close line", group = G3, inline = "e3")
+ec3  = input.color(color.white, "", group = G3, inline = "e3")
 
-G4 = "Separator 4"
-on4   = input.bool(false, "Show", group = G4, inline = "a4")
-tf4   = input.timeframe("1M", "", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G4, inline = "a4")
-col4  = input.color(color.purple, "Colour", group = G4)
-op4   = input.int(90, "Opacity %", minval = 0, maxval = 100, group = G4)
-w4    = input.int(3, "Size", minval = 1, maxval = 10, group = G4)
-st4   = input.string("Solid", "Type", options = ["Solid", "Dashed", "Dotted"], group = G4)
-bk4   = input.int(5, "Back", minval = 0, maxval = 50, group = G4)
-ah4   = input.int(5, "Ahead", minval = 0, maxval = 50, group = G4)
+// ── Slot 4 ──────────────────────────────────────────────────────────────────
+G4 = "Slot 4"
+on4  = input.bool(false, "Show", group = G4)
+pt4  = input.timeframe("15", "Candle", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G4)
+ct4  = input.timeframe("5", "Divide into", options = ["12M", "6M", "4M", "2M", "1M", "1W", "1D", "720", "540", "480", "360", "240", "180", "120", "60", "90", "30", "15", "5"], group = G4)
+nb4  = input.int(1, "Candles (1 = current only)", minval = 1, maxval = 20, group = G4)
+col4 = input.color(color.fuchsia, "Colour", group = G4)
+op4  = input.int(80, "Opacity %", minval = 0, maxval = 100, group = G4)
+w4   = input.int(1, "Size", minval = 1, maxval = 10, group = G4)
+st4  = input.string("Dotted", "Type", options = ["Solid", "Dashed", "Dotted"], group = G4)
+ed4  = input.bool(false, "Candle close line", group = G4, inline = "e4")
+ec4  = input.color(color.white, "", group = G4, inline = "e4")
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 DAY_MS = 86400000
+MAX_PER_CANDLE = 120
 
 f_style(string s) =>
     switch s
@@ -66,20 +77,23 @@ f_style(string s) =>
 
 bool skipWknd = skipWkndIn == "On" or (skipWkndIn == "Auto" and syminfo.type != "crypto")
 
-// Start time of the period that follows the one starting at `t`.
+// Start time of the divider period that follows time `t`.
 f_next(simple string tf, int t) =>
     string tz = syminfo.timezone
     int nt = t
     bool isMonth = str.endswith(tf, "M")
+    bool isWeek = str.endswith(tf, "W")
+    bool isDay = str.endswith(tf, "D")
     if isMonth
         int n = int(nz(str.tonumber(str.replace(tf, "M", "")), 1))
         int m0 = month(t, tz) - 1 + n
         int y = year(t, tz) + int(math.floor(m0 / 12.0))
         nt := timestamp(tz, y, (m0 % 12) + 1, 1, hour(t, tz), minute(t, tz))
-    bool isWeek = str.endswith(tf, "W")
-    bool isDay = str.endswith(tf, "D")
     if isWeek
-        nt := t + 7 * DAY_MS
+        // next Monday
+        nt := t + DAY_MS
+        while dayofweek(nt, tz) != dayofweek.monday
+            nt := nt + DAY_MS
     if isDay
         nt := t + DAY_MS
         if skipWknd
@@ -98,63 +112,71 @@ f_next(simple string tf, int t) =>
 f_vline(int t, color c, string st, int w) =>
     line.new(x1 = t, y1 = close, x2 = t, y2 = close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = c, style = st, width = w)
 
-// Draws / maintains one separator slot.
-f_slot(bool on, simple string tf, color col, int opac, int w, string stName, int back, int ahead, array<line> past, array<line> fut) =>
-    // Drawn when the separator timeframe is the same as or higher than the chart's.
-    bool valid = on and timeframe.in_seconds(tf) >= timeframe.in_seconds()
-    color c = color.new(col, 100 - opac)
-    string st = f_style(stName)
-    string fst = futStyleIn == "Same as past" ? st : f_style(futStyleIn)
-    int ps = time(tf)
+// One slot: divides the last `nCandles` candles of `ptf` into `ctf` pieces.
+f_slot(bool on, simple string ptf, simple string ctf, int nCandles, color col, int opac, int w, string stName, bool showEnd, color endCol, array<line> lines, array<int> starts) =>
+    bool valid = on and timeframe.in_seconds(ctf) < timeframe.in_seconds(ptf)
+    int ps = time(ptf)
     int psPrev = ps[1]
-    bool isNew = not na(ps) and not na(psPrev) and ps != psPrev
-
-    if valid and back > 0 and isNew
-        array.push(past, f_vline(time, c, st, w))
-        while array.size(past) > back
-            line.delete(array.shift(past))
+    if valid and not na(ps) and (na(psPrev) or ps != psPrev)
+        array.push(starts, ps)
+        while array.size(starts) > nCandles
+            array.shift(starts)
 
     if barstate.islast
-        while array.size(fut) > 0
-            line.delete(array.pop(fut))
-        if valid and ahead > 0 and not na(ps)
-            int t = time_close(tf)
-            if na(t)
-                t := f_next(tf, ps)
-            for i = 1 to ahead
-                array.push(fut, f_vline(t, c, fst, w))
-                t := f_next(tf, t)
+        while array.size(lines) > 0
+            line.delete(array.pop(lines))
+        int n = array.size(starts)
+        if valid and n > 0
+            color c = color.new(col, 100 - opac)
+            string st = f_style(stName)
+            for i = 0 to n - 1
+                int cStart = array.get(starts, i)
+                int cEnd = na
+                if i < n - 1
+                    cEnd := array.get(starts, i + 1)
+                else
+                    cEnd := time_close(ptf)
+                    if na(cEnd)
+                        cEnd := f_next(ptf, cStart)
+                int t = cStart
+                int k = 0
+                while t < cEnd and k < MAX_PER_CANDLE
+                    array.push(lines, f_vline(t, c, st, w))
+                    t := f_next(ctf, t)
+                    k += 1
+                if showEnd and i == n - 1
+                    array.push(lines, f_vline(cEnd, endCol, line.style_solid, w + 1))
     true
 
-// ── Run the 4 slots ─────────────────────────────────────────────────────────
-var array<line> p1 = array.new<line>()
-var array<line> f1 = array.new<line>()
-var array<line> p2 = array.new<line>()
-var array<line> f2 = array.new<line>()
-var array<line> p3 = array.new<line>()
-var array<line> f3 = array.new<line>()
-var array<line> p4 = array.new<line>()
-var array<line> f4 = array.new<line>()
+// ── Run ─────────────────────────────────────────────────────────────────────
+var array<line> L1 = array.new<line>()
+var array<line> L2 = array.new<line>()
+var array<line> L3 = array.new<line>()
+var array<line> L4 = array.new<line>()
+var array<int> S1 = array.new<int>()
+var array<int> S2 = array.new<int>()
+var array<int> S3 = array.new<int>()
+var array<int> S4 = array.new<int>()
 
+f_slot(on1, pt1, ct1, nb1, col1, op1, w1, st1, ed1, ec1, L1, S1)
+f_slot(on2, pt2, ct2, nb2, col2, op2, w2, st2, ed2, ec2, L2, S2)
+f_slot(on3, pt3, ct3, nb3, col3, op3, w3, st3, ed3, ec3, L3, S3)
+f_slot(on4, pt4, ct4, nb4, col4, op4, w4, st4, ed4, ec4, L4, S4)
 
-f_slot(on1, tf1, col1, op1, w1, st1, bk1, ah1, p1, f1)
-f_slot(on2, tf2, col2, op2, w2, st2, bk2, ah2, p2, f2)
-f_slot(on3, tf3, col3, op3, w3, st3, bk3, ah3, p3, f3)
-f_slot(on4, tf4, col4, op4, w4, st4, bk4, ah4, p4, f4)
+// ── Setup warnings ──────────────────────────────────────────────────────────
+f_warn(int slot, bool on, simple string ptf, simple string ctf) =>
+    string m = ""
+    if on
+        if timeframe.in_seconds(ctf) >= timeframe.in_seconds(ptf)
+            m := "Slot " + str.tostring(slot) + ": 'Divide into' must be smaller than 'Candle'\n"
+        else if timeframe.in_seconds() >= timeframe.in_seconds(ptf)
+            m := "Slot " + str.tostring(slot) + ": use a chart timeframe lower than the candle\n"
+    m
 
-// Warn on the chart when a switched-on separator is lower than the chart timeframe.
 var table warn = table.new(position.top_right, 1, 1)
-if barstate.islast
-    string msg = ""
-    if on1 and timeframe.in_seconds(tf1) < timeframe.in_seconds()
-        msg += "Separator 1 hidden: pick a timeframe ≥ chart\n"
-    if on2 and timeframe.in_seconds(tf2) < timeframe.in_seconds()
-        msg += "Separator 2 hidden: pick a timeframe ≥ chart\n"
-    if on3 and timeframe.in_seconds(tf3) < timeframe.in_seconds()
-        msg += "Separator 3 hidden: pick a timeframe ≥ chart\n"
-    if on4 and timeframe.in_seconds(tf4) < timeframe.in_seconds()
-        msg += "Separator 4 hidden: pick a timeframe ≥ chart\n"
+if barstate.islast and showWarn
+    string msg = f_warn(1, on1, pt1, ct1) + f_warn(2, on2, pt2, ct2) + f_warn(3, on3, pt3, ct3) + f_warn(4, on4, pt4, ct4)
     table.cell(warn, 0, 0, msg, text_color = color.orange, text_size = size.small)
 
-// Hidden plot so TradingView always recognises this as a valid indicator.
+// Hidden plot so TradingView always accepts this as an indicator.
 plot(na, "", display = display.none, editable = false)
